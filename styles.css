@@ -144,7 +144,7 @@ body {
    checkbox 一律排除:它要維持方形小勾選框,套 filled 會變成一塊灰條。
    bg-transparent 也排除:那是刻意交給外層容器(或刻意透明)的,
    自己再長出灰底會變成框中框。 */
-input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent),
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.bg-transparent),
 select:not([hidden]):not(.bg-transparent),
 textarea:not([hidden]):not(.bg-transparent),
 :is([class~="bg-page"], [class~="bg-surface"])[class~="rounded-control"]:has(> :is(input:not([type="checkbox"]), select, textarea)) {
@@ -166,7 +166,7 @@ textarea:not([hidden]):not(.bg-transparent),
     box-shadow: none;
 }
 
-input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent):focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.bg-transparent):focus,
 select:not([hidden]):not(.bg-transparent):focus,
 textarea:not([hidden]):not(.bg-transparent):focus,
 :is([class~="bg-page"], [class~="bg-surface"])[class~="rounded-control"]:has(> :is(input:not([type="checkbox"]), select, textarea)):focus-within {
@@ -392,4 +392,49 @@ body:has(.modal-overlay) {
     border-color: rgb(var(--c-high-rgb) / 0.5);
     border-left-color: rgb(var(--c-high-rgb));
     box-shadow: 0 4px 20px rgb(var(--c-high-rgb) / 0.12);
+}
+
+/* === 碳脂微調滑桿 === */
+.macro-shift-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--c-line);
+    cursor: pointer;
+    accent-color: var(--slider-accent, var(--accent-primary));
+}
+
+.macro-shift-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: var(--slider-accent, var(--accent-primary));
+    border: 2.5px solid var(--bg-card);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    transition: transform 0.15s ease;
+}
+
+.macro-shift-slider::-webkit-slider-thumb:active {
+    transform: scale(1.15);
+}
+
+.macro-shift-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: var(--slider-accent, var(--accent-primary));
+    border: 2.5px solid var(--bg-card);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    transition: transform 0.15s ease;
+}
+
+.macro-shift-slider::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--c-line);
 }

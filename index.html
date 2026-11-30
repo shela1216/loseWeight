@@ -19,8 +19,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
 
     <!-- CSS 也要帶版號：tailwind.css 是 purge 產物，沒有 cache buster 時新 class 會被舊快取吃掉 -->
-    <link rel="stylesheet" href="tailwind.css?v=0.7.18">
-    <link rel="stylesheet" href="styles.css?v=0.7.18">
+    <link rel="stylesheet" href="tailwind.css?v=0.7.19">
+    <link rel="stylesheet" href="styles.css?v=0.7.19">
     <script src="https://unpkg.com/vue@3.5.35/dist/vue.global.prod.js"></script>
 
     <link rel="manifest" href='manifest.json'>
@@ -249,6 +249,61 @@
                                 <span class="text-[10px] uppercase">{{ {high:'高碳', med:'中碳', low:'低碳', rest:'自由'}[key] }}</span>
                             </div>
                         </div>
+
+                        <!-- 碳脂比例微調（高/中/低碳日皆可等熱量互換） -->
+                        <div v-if="canShiftMacro && (fatShiftBounds.min < 0 || fatShiftBounds.max > 0)"
+                            class="mt-5 pt-4 border-t border-line">
+                            <div class="flex items-center justify-between gap-2 mb-3 px-0.5">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="text-[11px] font-bold text-muted tracking-wider shrink-0">碳脂微調</span>
+                                    <span v-if="currentFatShift !== 0"
+                                        class="text-[10px] font-black px-2 py-0.5 rounded-full bg-brand/10 text-brand truncate">
+                                        碳 {{ currentCarbShift > 0 ? '+' : '' }}{{ currentCarbShift }}g · 脂 {{ currentFatShift > 0 ? '+' : '' }}{{ currentFatShift }}g
+                                    </span>
+                                    <span v-else class="text-[10px] font-bold text-muted opacity-60">基準比例</span>
+                                </div>
+                                <button v-if="currentFatShift !== 0" type="button" @click="setFatShift(0)"
+                                    class="text-[11px] font-bold text-muted hover:text-brand transition-colors shrink-0">
+                                    重置
+                                </button>
+                            </div>
+
+                            <!-- 快捷模式 -->
+                            <div class="grid grid-cols-3 gap-1.5 mb-3">
+                                <button v-for="preset in macroShiftPresets" :key="preset.key" type="button"
+                                    :disabled="preset.disabled"
+                                    @click="setFatShift(preset.shift)"
+                                    class="py-1.5 px-2 rounded-chip text-[11px] font-bold transition-all border"
+                                    :class="[
+                                        preset.disabled
+                                            ? 'opacity-35 cursor-not-allowed bg-transparent border-line text-muted'
+                                            : (currentFatShift === preset.shift)
+                                                ? 'text-white border-transparent shadow-sm'
+                                                : 'bg-transparent border-line text-muted hover:text-ink hover:border-brand/40'
+                                    ]"
+                                    :style="(!preset.disabled && currentFatShift === preset.shift) ? { backgroundColor: planColor } : null">
+                                    {{ preset.label }}
+                                </button>
+                            </div>
+
+                            <!-- 細部滑桿：左偏脂(+脂/-碳)，右偏碳(-脂/+碳) -->
+                            <div class="px-0.5">
+                                <input type="range"
+                                    class="macro-shift-slider w-full"
+                                    :style="{ '--slider-accent': planColor }"
+                                    :min="-fatShiftBounds.max"
+                                    :max="-fatShiftBounds.min"
+                                    step="5"
+                                    :value="-currentFatShift"
+                                    @input="setFatShift(-Number($event.target.value))"
+                                    aria-label="等熱量碳水與脂肪微調">
+                                <div class="flex justify-between items-center text-[10px] font-bold text-muted mt-1 opacity-70">
+                                    <span>偏脂</span>
+                                    <span class="opacity-75">總熱量・蛋白質不變</span>
+                                    <span>偏碳</span>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </aside>
 
@@ -377,8 +432,14 @@
                                             getGoalDisplay(n.key) }}g</span>
                                     </div>
                                     <div v-if="typeof currentPlan[n.key] === 'object'"
-                                        class="text-[9px] font-bold text-muted opacity-50 mt-0.5 text-center sm:text-left">
-                                        範圍 {{ currentPlan[n.key].min }}–{{ currentPlan[n.key].max }}g
+                                        class="text-[9px] font-bold mt-0.5 text-center sm:text-left">
+                                        <span class="text-muted opacity-50">範圍 {{ currentPlan[n.key].min }}–{{ currentPlan[n.key].max }}g</span>
+                                        <span v-if="n.key === 'carbs' && currentCarbShift !== 0" class="text-brand ml-0.5">
+                                            ({{ currentCarbShift > 0 ? '+' : '' }}{{ currentCarbShift }}g)
+                                        </span>
+                                        <span v-else-if="n.key === 'fat' && currentFatShift !== 0" class="text-pink-600 ml-0.5">
+                                            ({{ currentFatShift > 0 ? '+' : '' }}{{ currentFatShift }}g)
+                                        </span>
                                     </div>
                                     <!-- 新增：比例輔助顯示 -->
                                     <div class="flex flex-col sm:flex-row justify-between items-center text-[11px] font-bold mt-1.5 opacity-70 leading-tight">
@@ -2113,7 +2174,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
     <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-    <script type="module" src="app.js?v=0.7.18"></script>
+    <script type="module" src="app.js?v=0.7.19"></script>
 </body>
 
 </html>

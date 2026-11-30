@@ -6,9 +6,10 @@
         // fetch() 仍會吃瀏覽器 HTTP 快取,URL 不變就抓不到新檔,會出現
         // 「新 app.js 配舊模組」的 does not provide an export named ... 錯誤。
         // 版號要跟 index.html 的 app.js?v= 一起改(見 CLAUDE.md 的 commit 檢查清單)。
-        import { pickPriorityNutrient } from './recommend.js?v=0.7.18';
-        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.7.18';
-        import { topMealRanking, paginate, monthsInRange } from './stats.js?v=0.7.18';
+        import { pickPriorityNutrient } from './recommend.js?v=0.7.19';
+        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.7.19';
+        import { topMealRanking, paginate, monthsInRange } from './stats.js?v=0.7.19';
+        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.7.19';
 
         const { createApp, ref, reactive, computed, onMounted, watch } = Vue;
 
@@ -56,7 +57,7 @@
 
         createApp({
             setup() {
-                console.log('App initialization starting... v0.7.18');
+                console.log('App initialization starting... v0.7.19');
                 // 統一日期格式化工具 (確保 YYYY-MM-DD)
                 const formatDate = (d) => {
                     const y = d.getFullYear();
@@ -432,7 +433,7 @@
                 const editingIndex = ref(null);
                 const isAddingMeal = ref(false);
                 const skipHistorySave = ref(false);
-                const appVersion = ref('0.7.18');
+                const appVersion = ref('0.7.19');
                 const editingMeal = reactive({ type: 'lunch', time: '12:00', name: '', amount: 1, unit: '份', calories: 0, carbs: 0, protein: 0, fat: 0, items: [] });
                 const tempMealBackup = ref(null);
                 // 「是否為組合餐」在 markup 裡原本被展開重複了 8 次,
@@ -891,17 +892,73 @@
                         allData[selectedDate.value] = { meals: [] };
                     }
                     const day = allData[selectedDate.value];
+                    if (day.planType !== type) {
+                        day.fatShift = 0;
+                    }
                     day.planType = type;
-                    // 快照當前的目標數值到該日期
+                    // 快照當前的基準目標數值到該日期
                     day.goals = JSON.parse(JSON.stringify(plans[type]));
                     saveData();
                 };
 
-                // 解析目標計畫：過去日期用快照（歷史紀錄），今天及之後永遠用當前 plans 設定
-                const activePlan = (date, day) => {
+                // 解析基準目標計畫（未含當日碳脂微調）：過去日期用快照，今天及之後永遠用當前 plans 設定
+                const basePlan = (date, day) => {
                     const todayStr = formatDate(new Date());
                     if (date < todayStr && day?.goals) return day.goals;
                     return plans[day?.planType] || plans.med;
+                };
+
+                // 解析實際生效的目標計畫：基準計畫套用當日等熱量碳脂微調（僅高中低碳適用）
+                const activePlan = (date, day) => {
+                    const base = basePlan(date, day);
+                    if (!isShiftablePlan(day?.planType || 'med')) return base;
+                    return applyCarbFatShift(base, day?.fatShift || 0);
+                };
+
+                const currentBasePlan = computed(() => {
+                    const day = allData[selectedDate.value];
+                    return basePlan(selectedDate.value, day);
+                });
+
+                const canShiftMacro = computed(() => {
+                    const day = allData[selectedDate.value];
+                    return isShiftablePlan(day?.planType || 'med');
+                });
+
+                const fatShiftBounds = computed(() => getFatShiftBounds(currentBasePlan.value));
+
+                const currentFatShift = computed(() => {
+                    if (!canShiftMacro.value) return 0;
+                    const day = allData[selectedDate.value];
+                    return clampFatShift(day?.fatShift || 0, currentBasePlan.value);
+                });
+
+                const currentCarbShift = computed(() => fatToCarbShift(currentFatShift.value));
+
+                const macroShiftPresets = computed(() => {
+                    const { min, max } = fatShiftBounds.value;
+                    const fatBoost = Math.min(10, max);
+                    const carbBoost = Math.max(-15, min);
+                    return [
+                        { key: 'fat', label: '多脂飽足', shift: fatBoost, disabled: fatBoost === 0 },
+                        { key: 'base', label: '基準', shift: 0, disabled: false },
+                        { key: 'carb', label: '補碳體力', shift: carbBoost, disabled: carbBoost === 0 }
+                    ];
+                });
+
+                const setFatShift = (shift) => {
+                    if (!allData[selectedDate.value]) {
+                        allData[selectedDate.value] = { planType: 'med', meals: [] };
+                    }
+                    const day = allData[selectedDate.value];
+                    const type = day.planType || 'med';
+                    if (!isShiftablePlan(type)) return;
+                    // 確保該日留有基準快照，隔天變歷史紀錄時才能準確還原微調後的目標
+                    if (!day.goals) {
+                        day.goals = JSON.parse(JSON.stringify(plans[type] || plans.med));
+                    }
+                    day.fatShift = clampFatShift(shift, basePlan(selectedDate.value, day));
+                    saveData();
                 };
 
                 const updateFutureGoals = () => {
@@ -1852,7 +1909,8 @@
                             return Math.round((val * mult / totalCal) * 100);
                         }
                     },
-                    setPlanType, autoCalculatePlans, exportCSV, saveData, recalcCounts, isRecalculating,
+                    setPlanType, canShiftMacro, fatShiftBounds, currentFatShift, currentCarbShift, macroShiftPresets, setFatShift,
+                    autoCalculatePlans, exportCSV, saveData, recalcCounts, isRecalculating,
                     showManage, openManage, closeManage, manageSearch, manageSortBy, manageSortOrder,
                     manageSelected, manageConfirmDelete, manageList, manageAllSelected,
                     toggleManageSelect, toggleManageSelectAll, executeManageDelete,
