@@ -1,5 +1,5 @@
 // 快取版本號
-const CACHE_NAME = 'diet-tracker-v0.7.19';
+const CACHE_NAME = 'diet-tracker-v0.8.0';
 
 // 需要快取的靜態資源列表
 const urlsToCache = [

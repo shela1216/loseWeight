@@ -6,10 +6,10 @@
         // fetch() 仍會吃瀏覽器 HTTP 快取,URL 不變就抓不到新檔,會出現
         // 「新 app.js 配舊模組」的 does not provide an export named ... 錯誤。
         // 版號要跟 index.html 的 app.js?v= 一起改(見 CLAUDE.md 的 commit 檢查清單)。
-        import { pickPriorityNutrient } from './recommend.js?v=0.7.19';
-        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.7.19';
-        import { topMealRanking, paginate, monthsInRange } from './stats.js?v=0.7.19';
-        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.7.19';
+        import { pickPriorityNutrient } from './recommend.js?v=0.8.0';
+        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.0';
+        import { topMealRanking, monthsInRange } from './stats.js?v=0.8.0';
+        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.0';
 
         const { createApp, ref, reactive, computed, onMounted, watch } = Vue;
 
@@ -57,7 +57,7 @@
 
         createApp({
             setup() {
-                console.log('App initialization starting... v0.7.19');
+                console.log('App initialization starting... v0.8.0');
                 // 統一日期格式化工具 (確保 YYYY-MM-DD)
                 const formatDate = (d) => {
                     const y = d.getFullYear();
@@ -85,16 +85,19 @@
                 const saving = ref(false);
                 const showSettings = ref(false);
                 const showHistory = ref(false);
-                const showExportModal = ref(false);
-                const isExporting = ref(false);
+                const showReportPage = ref(false);
+                const isLoadingReport = ref(false);
+                const showDateFilter = ref(false);
+                const activeQuickRange = ref(null);
                 const exportRange = reactive({ start: formatDate(new Date(new Date().setDate(new Date().getDate() - 7))), end: formatDate(new Date()) });
                 const excludedDates = ref(new Set());
 
                 const exportDateList = computed(() => {
                     const list = [];
-                    const start = new Date(exportRange.start);
-                    const end = new Date(exportRange.end);
-                    if (isNaN(start.getTime()) || isNaN(end.getTime())) return [];
+                    if (!exportRange.start || !exportRange.end) return [];
+                    const start = new Date(exportRange.start + 'T00:00:00');
+                    const end = new Date(exportRange.end + 'T00:00:00');
+                    if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) return [];
                     const temp = new Date(start);
                     while (temp <= end) {
                         list.push(formatDate(new Date(temp)));
@@ -103,14 +106,29 @@
                     return list;
                 });
 
+                const includedDateCount = computed(() =>
+                    exportDateList.value.filter(d => !excludedDates.value.has(d)).length
+                );
+
+                const isRangeInvalid = computed(() =>
+                    !exportRange.start || !exportRange.end || exportRange.start > exportRange.end
+                );
+
+                const getWeekdayLabel = (dateStr) => {
+                    const d = new Date(dateStr + 'T00:00:00');
+                    return isNaN(d.getTime()) ? '' : ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+                };
+
                 const toggleExcludedDate = (date) => {
                     if (excludedDates.value.has(date)) excludedDates.value.delete(date);
                     else excludedDates.value.add(date);
+                    if (showReportPage.value) refreshReport();
                 };
 
                 const toggleAllExportDates = (select) => {
                     if (select) excludedDates.value.clear();
                     else exportDateList.value.forEach(d => excludedDates.value.add(d));
+                    if (showReportPage.value) refreshReport();
                 };
 
                 const setQuickRange = (type) => {
@@ -137,6 +155,7 @@
                         end = new Date();
                     }
                     if (start && end) {
+                        activeQuickRange.value = type;
                         exportRange.start = formatDate(start);
                         exportRange.end = formatDate(end);
                     }
@@ -182,71 +201,74 @@
                         loadMonthData(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1)))
                 );
 
-                const exportPDF = async () => {
-                    isExporting.value = true;
-                    await ensureRangeLoaded();
-                    exportStats.value = getRangeStats(); // 先算好快照,報告才會用同一份資料渲染
-                    await Vue.nextTick();
+                let reportReqId = 0;
+                let nutrientChart = null;
+                let trendChart = null;
 
-                    const reportEl = document.getElementById('export-report');
-                    if (!reportEl) {
-                        isExporting.value = false;
-                        exportStats.value = null;
-                        return;
+                const destroyExportCharts = () => {
+                    if (nutrientChart) {
+                        nutrientChart.destroy();
+                        nutrientChart = null;
                     }
-                    reportEl.style.display = 'block';
-                    renderExportCharts(exportStats.value);
-
-                    // 圖表已關閉動畫,只需等字體與 layout 穩定
-                    await new Promise(r => setTimeout(r, 400));
-
-                    try {
-                        const { jsPDF } = window.jspdf;
-                        const canvas = await html2canvas(reportEl, {
-                            scale: 2,
-                            useCORS: true,
-                            backgroundColor: '#f8f9fb',
-                            logging: false
-                        });
-
-                        const pdf = new jsPDF('p', 'mm', 'a4');
-                        const pageW = pdf.internal.pageSize.getWidth();
-                        const pageH = pdf.internal.pageSize.getHeight();
-                        const pxPerMm = canvas.width / pageW;
-
-                        // 換頁只切在 [data-break] 區塊的邊界上,不再固定每 pageH 硬切穿內容。
-                        // reportEl 此時仍是 display:block,量得到版面座標。
-                        const ratio = canvas.width / reportEl.offsetWidth;
-                        const baseTop = reportEl.getBoundingClientRect().top;
-                        const cuts = [...reportEl.querySelectorAll('[data-break]')]
-                            .map(el => Math.round((el.getBoundingClientRect().top - baseTop) * ratio));
-
-                        // 每頁裁一張,而不是把整張長圖用負位移疊在每一頁上
-                        const slice = document.createElement('canvas');
-                        const sctx = slice.getContext('2d');
-                        slice.width = canvas.width;
-                        // 全部取整,切片高度才不會有次像素誤差
-                        paginate(canvas.height, Math.floor(pageH * pxPerMm), cuts).forEach((p, i) => {
-                            const h = p.end - p.start;
-                            slice.height = h;
-                            sctx.fillStyle = '#f8f9fb';
-                            sctx.fillRect(0, 0, slice.width, h);
-                            sctx.drawImage(canvas, 0, p.start, canvas.width, h, 0, 0, canvas.width, h);
-                            if (i > 0) pdf.addPage();
-                            pdf.addImage(slice.toDataURL('image/png'), 'PNG', 0, 0, pageW, h / pxPerMm);
-                        });
-                        pdf.save(`健康報告_${exportRange.start}_to_${exportRange.end}.pdf`);
-
-                        showExportModal.value = false;
-                    } catch (e) {
-                        console.error('匯出 PDF 失敗', e);
-                        alert('匯出失敗，請稍後再試');
-                    } finally {
-                        reportEl.style.display = 'none';
-                        exportStats.value = null;
-                        isExporting.value = false;
+                    if (trendChart) {
+                        trendChart.destroy();
+                        trendChart = null;
                     }
                 };
+
+                const refreshReport = async () => {
+                    if (!showReportPage.value) return;
+                    const reqId = ++reportReqId;
+                    if (isRangeInvalid.value) {
+                        destroyExportCharts();
+                        exportStats.value = null;
+                        isLoadingReport.value = false;
+                        return;
+                    }
+                    isLoadingReport.value = true;
+                    try {
+                        await ensureRangeLoaded();
+                        if (reqId !== reportReqId || !showReportPage.value) return;
+                        exportStats.value = getRangeStats();
+                    } finally {
+                        if (reqId === reportReqId) isLoadingReport.value = false;
+                    }
+                    await Vue.nextTick();
+                    if (reqId !== reportReqId || !showReportPage.value || !exportStats.value) return;
+                    renderExportCharts(exportStats.value);
+                };
+
+                const openReportPage = async () => {
+                    showReportPage.value = true;
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    await refreshReport();
+                };
+
+                const closeReportPage = () => {
+                    reportReqId++;
+                    destroyExportCharts();
+                    showReportPage.value = false;
+                    exportStats.value = null;
+                    isLoadingReport.value = false;
+                };
+
+                const jumpToReportDay = async (dateStr) => {
+                    const [y, m] = dateStr.split('-').map(Number);
+                    selectedDate.value = dateStr;
+                    pickerMonth.value = new Date(y, m - 1, 1);
+                    closeReportPage();
+                    await loadMonthData(new Date(y, m - 1, 1));
+                };
+
+                watch([() => exportRange.start, () => exportRange.end], () => {
+                    if (showReportPage.value) refreshReport();
+                });
+
+                watch(isDark, () => {
+                    if (showReportPage.value && exportStats.value) {
+                        Vue.nextTick(() => renderExportCharts(exportStats.value));
+                    }
+                });
 
                 const getRangeStats = () => {
                     const stats = {
@@ -270,14 +292,14 @@
                         topMeals: [],
                         nutrientPercents: { carbs: 0, protein: 0, fat: 0 }
                     };
-                    const start = new Date(exportRange.start);
-                    const end = new Date(exportRange.end);
+                    const start = new Date(exportRange.start + 'T00:00:00');
+                    const end = new Date(exportRange.end + 'T00:00:00');
                     // 各碳日累計:只算有紀錄餐點的日子,否則空白日會把平均拉低
                     const typeAcc = {};
 
                     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
                         const dateStr = formatDate(d);
-                        if (excludedDates.value.has(dateStr)) continue; // 使用者在匯出清單取消勾選的日期
+                        if (excludedDates.value.has(dateStr)) continue; // 使用者在篩選清單取消勾選的日期
                         const record = allData[dateStr];
                         stats.days++;
                         stats.dailyLabels.push(dateStr.slice(5));
@@ -320,7 +342,10 @@
                             date: dateStr,
                             meals: dayMeals,
                             workouts: (record && record.workouts) || [],
-                            totalCalories: dayCal,
+                            totalCalories: Math.round(dayCal),
+                            totalCarbs: Math.round(dayCarbs),
+                            totalProtein: Math.round(dayProtein),
+                            totalFat: Math.round(dayFat),
                             planType: dayType
                         });
                     }
@@ -356,41 +381,93 @@
                     return stats;
                 };
 
-                let nutrientChart = null;
-                let trendChart = null;
                 const renderExportCharts = (stats) => {
-                    if (nutrientChart) nutrientChart.destroy();
-                    if (trendChart) trendChart.destroy();
-                    const ctx1 = document.getElementById('nutrientChart').getContext('2d');
-                    nutrientChart = new Chart(ctx1, {
-                        type: 'doughnut',
-                        data: { labels: ['淨碳水', '蛋白', '脂肪'], datasets: [{ data: [stats.totalCarbs, stats.totalProtein, stats.totalFat], backgroundColor: ['#6366f1', '#8b5cf6', '#ec4899'], borderWidth: 0 }] },
-                        options: { responsive: false, animation: false, plugins: { legend: { position: 'bottom', labels: { font: { weight: 'bold' } } } } }
-                    });
-                    // 橫向堆疊柱狀圖:柱長 = 當日總熱量,分段顏色 = 三大營養素各自貢獻的熱量
-                    // 寬度固定,日期多只會往下長(canvas 高度由模板依天數綁定),不會撐爆版面
-                    const ctx2 = document.getElementById('trendChart').getContext('2d');
-                    trendChart = new Chart(ctx2, {
-                        type: 'bar',
-                        data: {
-                            labels: stats.dailyLabels,
-                            datasets: [
-                                { label: '淨碳水', data: stats.dailyMacroCals.carbs, backgroundColor: '#6366f1' },
-                                { label: '蛋白', data: stats.dailyMacroCals.protein, backgroundColor: '#8b5cf6' },
-                                { label: '脂肪', data: stats.dailyMacroCals.fat, backgroundColor: '#ec4899' }
-                            ]
-                        },
-                        options: {
-                            indexAxis: 'y',
-                            responsive: false,
-                            animation: false,
-                            scales: {
-                                x: { stacked: true, beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 9 } } },
-                                y: { stacked: true, grid: { display: false }, ticks: { font: { size: 9, weight: 'bold' }, autoSkip: false } }
+                    destroyExportCharts();
+                    if (typeof window.Chart === 'undefined') return;
+
+                    const dark = isDark.value;
+                    const textColor = dark ? '#B0A79D' : '#6F675F';
+                    const gridColor = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(36, 26, 20, 0.06)';
+
+                    const nutrientCanvas = document.getElementById('nutrientChart');
+                    if (nutrientCanvas) {
+                        nutrientChart = new Chart(nutrientCanvas.getContext('2d'), {
+                            type: 'doughnut',
+                            data: {
+                                labels: ['淨碳水', '蛋白', '脂肪'],
+                                datasets: [{
+                                    data: [Math.round(stats.totalCarbs), Math.round(stats.totalProtein), Math.round(stats.totalFat)],
+                                    backgroundColor: ['#6366f1', '#8b5cf6', '#ec4899'],
+                                    borderWidth: 0
+                                }]
                             },
-                            plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 10, weight: 'bold' } } } }
-                        }
-                    });
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                cutout: '62%',
+                                plugins: {
+                                    legend: {
+                                        position: 'bottom',
+                                        labels: { color: textColor, padding: 16, boxWidth: 12, font: { size: 11, weight: 'bold' } }
+                                    },
+                                    tooltip: {
+                                        callbacks: {
+                                            label: (ctx) => {
+                                                const key = ['carbs', 'protein', 'fat'][ctx.dataIndex];
+                                                return ` ${ctx.label}: ${ctx.parsed}g（佔熱量 ${stats.nutrientPercents[key]}%）`;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    }
+
+                    // 橫向堆疊柱狀圖:柱長 = 當日總熱量,分段顏色 = 三大營養素各自貢獻的熱量
+                    // 寬度隨卡片自適應,日期多只會往下長(外層高度由模板依天數綁定)
+                    const trendCanvas = document.getElementById('trendChart');
+                    if (trendCanvas) {
+                        trendChart = new Chart(trendCanvas.getContext('2d'), {
+                            type: 'bar',
+                            data: {
+                                labels: stats.dailyLabels,
+                                datasets: [
+                                    { label: '淨碳水', data: stats.dailyMacroCals.carbs, backgroundColor: '#6366f1', borderRadius: 3 },
+                                    { label: '蛋白', data: stats.dailyMacroCals.protein, backgroundColor: '#8b5cf6', borderRadius: 3 },
+                                    { label: '脂肪', data: stats.dailyMacroCals.fat, backgroundColor: '#ec4899', borderRadius: 3 }
+                                ]
+                            },
+                            options: {
+                                indexAxis: 'y',
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                scales: {
+                                    x: {
+                                        stacked: true,
+                                        beginAtZero: true,
+                                        grid: { color: gridColor },
+                                        ticks: { color: textColor, font: { size: 10 } }
+                                    },
+                                    y: {
+                                        stacked: true,
+                                        grid: { display: false },
+                                        ticks: { color: textColor, font: { size: 10, weight: 'bold' }, autoSkip: false }
+                                    }
+                                },
+                                plugins: {
+                                    legend: {
+                                        position: 'top',
+                                        labels: { color: textColor, boxWidth: 12, font: { size: 11, weight: 'bold' } }
+                                    },
+                                    tooltip: {
+                                        callbacks: {
+                                            label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.x} kcal`
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    }
                 };
 
                 const selectedDate = ref(formatDate(new Date()));
@@ -433,7 +510,7 @@
                 const editingIndex = ref(null);
                 const isAddingMeal = ref(false);
                 const skipHistorySave = ref(false);
-                const appVersion = ref('0.7.19');
+                const appVersion = ref('0.8.0');
                 const editingMeal = reactive({ type: 'lunch', time: '12:00', name: '', amount: 1, unit: '份', calories: 0, carbs: 0, protein: 0, fat: 0, items: [] });
                 const tempMealBackup = ref(null);
                 // 「是否為組合餐」在 markup 裡原本被展開重複了 8 次,
@@ -1922,8 +1999,11 @@
                     activeSuggestItem, itemSuggestions, applyItemSuggestion, itemSuggestPage, suggestPageCount, pagedSuggestions,
                     beginItemAmount, changeItemAmount,
                     quickNutrientInput, parseQuickInput, parseItemInput,
-                    showExportModal, isExporting, exportRange, exportPDF, getRangeStats, exportStats, dayTimeline,
-                    excludedDates, exportDateList, toggleExcludedDate, toggleAllExportDates, setQuickRange,
+                    showReportPage, isLoadingReport, showDateFilter, activeQuickRange,
+                    exportRange, openReportPage, closeReportPage, refreshReport, jumpToReportDay,
+                    getRangeStats, exportStats, dayTimeline, getWeekdayLabel,
+                    excludedDates, exportDateList, includedDateCount, isRangeInvalid,
+                    toggleExcludedDate, toggleAllExportDates, setQuickRange,
                     isMobile, screenWidth, isCalendarExpanded, toggleCalendar, showMonthModal, showCalendarModal, jumpYear, jumpToMonth, showMobileMenu,
                     handleAuth: async (mode) => {
                         try {
@@ -1933,7 +2013,10 @@
                         } catch (e) { alert('驗證失敗'); }
                     },
                     handleAnonymous: () => signInAnonymously(auth),
-                    handleLogout: () => signOut(auth),
+                    handleLogout: () => {
+                        closeReportPage();
+                        return signOut(auth);
+                    },
                     reloadData: () => window.location.reload(true)
                 };
             }
