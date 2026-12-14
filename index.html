@@ -19,8 +19,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
 
     <!-- CSS 也要帶版號：tailwind.css 是 purge 產物，沒有 cache buster 時新 class 會被舊快取吃掉 -->
-    <link rel="stylesheet" href="tailwind.css?v=0.8.0">
-    <link rel="stylesheet" href="styles.css?v=0.8.0">
+    <link rel="stylesheet" href="tailwind.css?v=0.8.1">
+    <link rel="stylesheet" href="styles.css?v=0.8.1">
     <script src="https://unpkg.com/vue@3.5.35/dist/vue.global.prod.js"></script>
 
     <link rel="manifest" href='manifest.json'>
@@ -830,48 +830,53 @@
                         <p class="text-[11px] font-bold text-muted opacity-60">※ 僅計入有紀錄餐點的日子</p>
                     </section>
 
-                    <!-- 圖表分析 -->
-                    <section class="grid grid-cols-1 md:grid-cols-12 gap-5">
-                        <div class="premium-card-main p-5 sm:p-7 md:col-span-7 flex flex-col">
-                            <h2 class="text-sm font-black text-ink border-l-4 border-brand pl-3 mb-5 tracking-tight">每日總熱量組成 (kcal)</h2>
-                            <div v-if="exportStats.recordedDays > 0" class="relative w-full"
-                                :style="{ height: Math.max(200, exportStats.dailyLabels.length * 26 + 56) + 'px' }">
-                                <canvas id="trendChart"></canvas>
+                    <!-- 三大營養素佔比 -->
+                    <section class="premium-card-main p-5 sm:p-7 space-y-5">
+                        <h2 class="text-sm font-black text-ink border-l-4 border-brand pl-3 tracking-tight">三大營養素佔比</h2>
+                        <div v-if="exportStats.recordedDays > 0" class="flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-10">
+                            <div class="relative w-52 h-52 shrink-0">
+                                <canvas id="nutrientChart"></canvas>
                             </div>
-                            <div v-else class="flex-1 flex items-center justify-center py-12 text-xs font-bold text-muted opacity-60">
-                                此區間尚無熱量紀錄
+                            <div class="grid grid-cols-3 sm:grid-cols-1 gap-2.5 sm:gap-3 w-full sm:max-w-xs">
+                                <div class="bg-page border border-line rounded-control px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-center sm:text-left">
+                                    <span class="inline-flex items-center justify-center sm:justify-start gap-2 text-xs font-black text-muted">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-med shrink-0"></span>
+                                        <span>淨碳水</span>
+                                    </span>
+                                    <div class="sm:text-right tabular-nums">
+                                        <span class="text-base font-black text-med">{{ exportStats.nutrientPercents.carbs }}%</span>
+                                        <span class="block sm:inline sm:ml-2 text-[11px] font-bold text-muted">日均 {{ exportStats.avgCarbs }}g</span>
+                                    </div>
+                                </div>
+                                <div class="bg-page border border-line rounded-control px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-center sm:text-left">
+                                    <span class="inline-flex items-center justify-center sm:justify-start gap-2 text-xs font-black text-muted">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0"></span>
+                                        <span>蛋白</span>
+                                    </span>
+                                    <div class="sm:text-right tabular-nums">
+                                        <span class="text-base font-black text-violet-600">{{ exportStats.nutrientPercents.protein }}%</span>
+                                        <span class="block sm:inline sm:ml-2 text-[11px] font-bold text-muted">日均 {{ exportStats.avgProtein }}g</span>
+                                    </div>
+                                </div>
+                                <div class="bg-page border border-line rounded-control px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-center sm:text-left">
+                                    <span class="inline-flex items-center justify-center sm:justify-start gap-2 text-xs font-black text-muted">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-pink-500 shrink-0"></span>
+                                        <span>脂肪</span>
+                                    </span>
+                                    <div class="sm:text-right tabular-nums">
+                                        <span class="text-base font-black text-pink-600">{{ exportStats.nutrientPercents.fat }}%</span>
+                                        <span class="block sm:inline sm:ml-2 text-[11px] font-bold text-muted">日均 {{ exportStats.avgFat }}g</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-
-                        <div class="premium-card-main p-5 sm:p-7 md:col-span-5 flex flex-col">
-                            <h2 class="text-sm font-black text-ink border-l-4 border-brand pl-3 mb-5 tracking-tight">三大營養素佔比</h2>
-                            <div v-if="exportStats.recordedDays > 0" class="flex-1 flex flex-col items-center justify-center gap-4">
-                                <div class="relative w-56 h-56">
-                                    <canvas id="nutrientChart"></canvas>
-                                </div>
-                                <div class="grid grid-cols-3 gap-2 w-full pt-2 border-t border-line text-center">
-                                    <div>
-                                        <div class="text-[10px] font-bold text-muted">淨碳水</div>
-                                        <div class="text-sm font-black text-med tabular-nums">{{ exportStats.nutrientPercents.carbs }}%</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-[10px] font-bold text-muted">蛋白</div>
-                                        <div class="text-sm font-black text-violet-600 tabular-nums">{{ exportStats.nutrientPercents.protein }}%</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-[10px] font-bold text-muted">脂肪</div>
-                                        <div class="text-sm font-black text-pink-600 tabular-nums">{{ exportStats.nutrientPercents.fat }}%</div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div v-else class="flex-1 flex items-center justify-center py-12 text-xs font-bold text-muted opacity-60">
-                                此區間尚無營養素紀錄
-                            </div>
+                        <div v-else class="flex items-center justify-center py-12 text-xs font-bold text-muted opacity-60">
+                            此區間尚無營養素紀錄
                         </div>
                     </section>
 
                     <!-- 常吃餐點 TOP 5 -->
-                    <section v-if="exportStats.topMeals.length > 0" class="premium-card-main p-5 sm:p-7 space-y-4">
+                    <section v-if="exportStats.topMeals.length > 0" class="premium-card-main p-5 sm:p-7 space-y-5">
                         <h2 class="text-sm font-black text-ink border-l-4 border-brand pl-3 tracking-tight">常吃餐點 TOP 5</h2>
                         <div class="space-y-2.5">
                             <div v-for="(m, i) in exportStats.topMeals" :key="m.name"
@@ -881,7 +886,136 @@
                                 <span class="text-sm font-black text-brand tabular-nums shrink-0">{{ m.count }} <span class="text-[10px] font-bold text-muted">次</span></span>
                             </div>
                         </div>
+
+                        <!-- 依餐別常吃餐點 -->
+                        <div class="pt-4 border-t border-line space-y-3">
+                            <h3 class="text-xs font-black text-muted tracking-wide">各餐別最常吃</h3>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                                <div v-for="mt in mealTypes" :key="mt.key"
+                                    class="bg-page border border-line rounded-card p-4 space-y-2.5">
+                                    <div class="flex items-center gap-2 pb-2 border-b border-line/70">
+                                        <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: mt.color }"></span>
+                                        <span class="text-xs font-black" :style="{ color: mt.color }">{{ mt.label }}</span>
+                                    </div>
+                                    <div v-if="(exportStats.topMealsByType[mt.key] || []).length > 0" class="space-y-2">
+                                        <div v-for="(m, i) in exportStats.topMealsByType[mt.key]" :key="m.name"
+                                            class="flex items-center gap-2.5">
+                                            <span class="w-5 h-5 shrink-0 rounded-md text-[11px] font-black flex items-center justify-center tabular-nums"
+                                                :style="{ color: mt.color, backgroundColor: mt.color + '1f' }">{{ i + 1 }}</span>
+                                            <span class="flex-1 text-xs font-bold text-ink truncate">{{ m.name }}</span>
+                                            <span class="text-xs font-black tabular-nums shrink-0" :style="{ color: mt.color }">
+                                                {{ m.count }} <span class="text-[10px] font-bold text-muted">次</span>
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <p v-else class="py-4 text-center text-[11px] font-bold text-muted opacity-60">
+                                        此區間尚無紀錄
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
                         <p class="text-[11px] font-bold text-muted opacity-60">※ 組合餐點與其所含品項皆列入計次</p>
+                    </section>
+
+                    <!-- 組合餐點統計 -->
+                    <section v-if="exportStats.comboStats" class="premium-card-main p-5 sm:p-7 space-y-5">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <h2 class="text-sm font-black text-ink border-l-4 border-brand pl-3 tracking-tight">組合餐點統計</h2>
+                            <div v-if="exportStats.comboStats.count > 0" class="flex flex-wrap gap-2">
+                                <span v-for="mt in mealTypes" :key="mt.key"
+                                    class="px-2.5 py-1 rounded-chip text-[11px] font-black tabular-nums"
+                                    :style="{ color: mt.color, backgroundColor: mt.color + '1f' }">
+                                    {{ mt.name }} {{ exportStats.comboStats.byType[mt.key] || 0 }}筆
+                                </span>
+                            </div>
+                        </div>
+
+                        <template v-if="exportStats.comboStats.count > 0">
+                            <!-- 組合餐摘要指標 -->
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="bg-page border border-line rounded-card p-4 text-center">
+                                    <p class="text-[10px] font-black text-muted uppercase tracking-widest mb-1.5">組合餐筆數</p>
+                                    <p class="text-2xl font-black text-brand tabular-nums leading-none">
+                                        {{ exportStats.comboStats.count }}<span class="text-xs font-bold ml-1">筆</span>
+                                    </p>
+                                    <p class="text-[10px] font-bold text-muted opacity-70 mt-2">佔全部餐點 {{ exportStats.comboStats.ratio }}%</p>
+                                </div>
+                                <div class="bg-page border border-line rounded-card p-4 text-center">
+                                    <p class="text-[10px] font-black text-muted uppercase tracking-widest mb-1.5">平均每餐熱量</p>
+                                    <p class="text-2xl font-black text-ink tabular-nums leading-none">
+                                        {{ exportStats.comboStats.avgCalories }}<span class="text-xs font-bold text-muted ml-1">kcal</span>
+                                    </p>
+                                    <p class="text-[10px] font-bold text-muted opacity-70 mt-2 tabular-nums">
+                                        碳 {{ exportStats.comboStats.avgCarbs }}g · 蛋 {{ exportStats.comboStats.avgProtein }}g · 脂 {{ exportStats.comboStats.avgFat }}g
+                                    </p>
+                                </div>
+                                <div class="bg-page border border-line rounded-card p-4 text-center">
+                                    <p class="text-[10px] font-black text-muted uppercase tracking-widest mb-1.5">平均包含品項</p>
+                                    <p class="text-2xl font-black text-ink tabular-nums leading-none">
+                                        {{ exportStats.comboStats.avgItemCount }}<span class="text-xs font-bold text-muted ml-1">項</span>
+                                    </p>
+                                    <p class="text-[10px] font-bold text-muted opacity-70 mt-2">每份組合餐點</p>
+                                </div>
+                            </div>
+
+                            <!-- 常吃組合餐點 & 常用單品 -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-line">
+                                <div class="space-y-3">
+                                    <h3 class="text-xs font-black text-muted tracking-wide">常吃組合餐點 TOP 5</h3>
+                                    <div v-if="exportStats.comboStats.topCombos.length > 0" class="space-y-2.5">
+                                        <div v-for="(c, i) in exportStats.comboStats.topCombos" :key="c.name"
+                                            class="bg-page border border-line px-3.5 py-3 rounded-control space-y-1.5">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="w-5 h-5 shrink-0 rounded-md bg-brand text-white text-[11px] font-black flex items-center justify-center tabular-nums">{{ i + 1 }}</span>
+                                                <span class="flex-1 text-xs font-black text-ink truncate">{{ c.name }}</span>
+                                                <span class="text-xs font-black text-brand tabular-nums shrink-0">{{ c.count }} <span class="text-[10px] font-bold text-muted">次</span></span>
+                                            </div>
+                                            <div class="pl-7 text-[11px] font-bold text-muted tabular-nums">
+                                                均 {{ c.avgCalories }} kcal · 碳 {{ c.avgCarbs }}g · 蛋 {{ c.avgProtein }}g · 脂 {{ c.avgFat }}g
+                                            </div>
+                                            <div v-if="c.items.length > 0 && c.items.join(' + ') !== c.name" class="pl-7 flex flex-wrap gap-1">
+                                                <span v-for="itemName in c.items" :key="itemName"
+                                                    class="text-[10px] font-bold text-muted bg-surface border border-line px-1.5 py-0.5 rounded-md">
+                                                    {{ itemName }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p v-else class="py-6 text-center text-xs font-bold text-muted opacity-60">尚無命名組合餐點</p>
+                                </div>
+
+                                <div class="space-y-4">
+                                    <div class="space-y-3">
+                                        <h3 class="text-xs font-black text-muted tracking-wide">組合餐常用單品 TOP 5</h3>
+                                        <div v-if="exportStats.comboStats.topComboItems.length > 0" class="space-y-2">
+                                            <div v-for="(it, i) in exportStats.comboStats.topComboItems" :key="it.name"
+                                                class="flex items-center gap-2.5 bg-page border border-line px-3.5 py-2.5 rounded-control">
+                                                <span class="w-5 h-5 shrink-0 rounded-md bg-brand-soft text-brand text-[11px] font-black flex items-center justify-center tabular-nums">{{ i + 1 }}</span>
+                                                <span class="flex-1 text-xs font-bold text-ink truncate">{{ it.name }}</span>
+                                                <span class="text-xs font-black text-brand tabular-nums shrink-0">{{ it.count }} <span class="text-[10px] font-bold text-muted">次</span></span>
+                                            </div>
+                                        </div>
+                                        <p v-else class="py-6 text-center text-xs font-bold text-muted opacity-60">尚無品項紀錄</p>
+                                    </div>
+
+                                    <div v-if="exportStats.comboStats.topPairs.length > 0" class="pt-3 border-t border-line space-y-2.5">
+                                        <h3 class="text-xs font-black text-muted tracking-wide">常見雙品項搭配</h3>
+                                        <div class="flex flex-wrap gap-2">
+                                            <span v-for="p in exportStats.comboStats.topPairs" :key="p.name"
+                                                class="inline-flex items-center gap-1.5 bg-page border border-line px-3 py-1.5 rounded-chip text-[11px] font-bold text-ink">
+                                                <span>{{ p.name }}</span>
+                                                <span class="font-black text-brand tabular-nums">×{{ p.count }}</span>
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div v-else class="flex items-center justify-center py-8 text-xs font-bold text-muted opacity-60">
+                            此區間尚無組合餐點紀錄
+                        </div>
                     </section>
 
                     <!-- 每日紀錄詳情 -->
@@ -2209,7 +2343,7 @@
 
     </div>
     <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-    <script type="module" src="app.js?v=0.8.0"></script>
+    <script type="module" src="app.js?v=0.8.1"></script>
 </body>
 
 </html>

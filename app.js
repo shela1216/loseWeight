@@ -6,10 +6,10 @@
         // fetch() 仍會吃瀏覽器 HTTP 快取,URL 不變就抓不到新檔,會出現
         // 「新 app.js 配舊模組」的 does not provide an export named ... 錯誤。
         // 版號要跟 index.html 的 app.js?v= 一起改(見 CLAUDE.md 的 commit 檢查清單)。
-        import { pickPriorityNutrient } from './recommend.js?v=0.8.0';
-        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.0';
-        import { topMealRanking, monthsInRange } from './stats.js?v=0.8.0';
-        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.0';
+        import { pickPriorityNutrient } from './recommend.js?v=0.8.1';
+        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.1';
+        import { topMealRanking, topMealsByType, comboMealStats, monthsInRange } from './stats.js?v=0.8.1';
+        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.1';
 
         const { createApp, ref, reactive, computed, onMounted, watch } = Vue;
 
@@ -57,7 +57,7 @@
 
         createApp({
             setup() {
-                console.log('App initialization starting... v0.8.0');
+                console.log('App initialization starting... v0.8.1');
                 // 統一日期格式化工具 (確保 YYYY-MM-DD)
                 const formatDate = (d) => {
                     const y = d.getFullYear();
@@ -203,16 +203,11 @@
 
                 let reportReqId = 0;
                 let nutrientChart = null;
-                let trendChart = null;
 
                 const destroyExportCharts = () => {
                     if (nutrientChart) {
                         nutrientChart.destroy();
                         nutrientChart = null;
-                    }
-                    if (trendChart) {
-                        trendChart.destroy();
-                        trendChart = null;
                     }
                 };
 
@@ -282,14 +277,13 @@
                         totalCarbs: 0,
                         totalProtein: 0,
                         totalFat: 0,
-                        dailyLabels: [],
-                        dailyCals: [],
-                        dailyMacroCals: { carbs: [], protein: [], fat: [] },
                         meals: [],
                         dailyRecords: [],
                         daysByType: { high: 0, med: 0, low: 0, rest: 0 },
                         typeAverages: {}, // 各碳日實際平均攝取
                         topMeals: [],
+                        topMealsByType: {},
+                        comboStats: null,
                         nutrientPercents: { carbs: 0, protein: 0, fat: 0 }
                     };
                     const start = new Date(exportRange.start + 'T00:00:00');
@@ -302,7 +296,6 @@
                         if (excludedDates.value.has(dateStr)) continue; // 使用者在篩選清單取消勾選的日期
                         const record = allData[dateStr];
                         stats.days++;
-                        stats.dailyLabels.push(dateStr.slice(5));
 
                         let dayType = 'med';
                         if (record && record.planType) {
@@ -334,10 +327,6 @@
                             acc.fat += dayFat;
                         }
 
-                        stats.dailyCals.push(dayCal);
-                        stats.dailyMacroCals.carbs.push(Math.round(dayCarbs * 4));
-                        stats.dailyMacroCals.protein.push(Math.round(dayProtein * 4));
-                        stats.dailyMacroCals.fat.push(Math.round(dayFat * 9));
                         stats.dailyRecords.push({
                             date: dateStr,
                             meals: dayMeals,
@@ -367,6 +356,9 @@
                     });
 
                     stats.topMeals = topMealRanking(stats.meals);
+                    const mealTypeKeys = mealTypes.map(t => t.key);
+                    stats.topMealsByType = topMealsByType(stats.meals, mealTypeKeys);
+                    stats.comboStats = comboMealStats(stats.meals, mealTypeKeys);
 
                     const cCal = stats.totalCarbs * 4;
                     const pCal = stats.totalProtein * 4;
@@ -387,7 +379,6 @@
 
                     const dark = isDark.value;
                     const textColor = dark ? '#B0A79D' : '#6F675F';
-                    const gridColor = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(36, 26, 20, 0.06)';
 
                     const nutrientCanvas = document.getElementById('nutrientChart');
                     if (nutrientCanvas) {
@@ -416,52 +407,6 @@
                                                 const key = ['carbs', 'protein', 'fat'][ctx.dataIndex];
                                                 return ` ${ctx.label}: ${ctx.parsed}g（佔熱量 ${stats.nutrientPercents[key]}%）`;
                                             }
-                                        }
-                                    }
-                                }
-                            }
-                        });
-                    }
-
-                    // 橫向堆疊柱狀圖:柱長 = 當日總熱量,分段顏色 = 三大營養素各自貢獻的熱量
-                    // 寬度隨卡片自適應,日期多只會往下長(外層高度由模板依天數綁定)
-                    const trendCanvas = document.getElementById('trendChart');
-                    if (trendCanvas) {
-                        trendChart = new Chart(trendCanvas.getContext('2d'), {
-                            type: 'bar',
-                            data: {
-                                labels: stats.dailyLabels,
-                                datasets: [
-                                    { label: '淨碳水', data: stats.dailyMacroCals.carbs, backgroundColor: '#6366f1', borderRadius: 3 },
-                                    { label: '蛋白', data: stats.dailyMacroCals.protein, backgroundColor: '#8b5cf6', borderRadius: 3 },
-                                    { label: '脂肪', data: stats.dailyMacroCals.fat, backgroundColor: '#ec4899', borderRadius: 3 }
-                                ]
-                            },
-                            options: {
-                                indexAxis: 'y',
-                                responsive: true,
-                                maintainAspectRatio: false,
-                                scales: {
-                                    x: {
-                                        stacked: true,
-                                        beginAtZero: true,
-                                        grid: { color: gridColor },
-                                        ticks: { color: textColor, font: { size: 10 } }
-                                    },
-                                    y: {
-                                        stacked: true,
-                                        grid: { display: false },
-                                        ticks: { color: textColor, font: { size: 10, weight: 'bold' }, autoSkip: false }
-                                    }
-                                },
-                                plugins: {
-                                    legend: {
-                                        position: 'top',
-                                        labels: { color: textColor, boxWidth: 12, font: { size: 11, weight: 'bold' } }
-                                    },
-                                    tooltip: {
-                                        callbacks: {
-                                            label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.x} kcal`
                                         }
                                     }
                                 }
@@ -510,7 +455,7 @@
                 const editingIndex = ref(null);
                 const isAddingMeal = ref(false);
                 const skipHistorySave = ref(false);
-                const appVersion = ref('0.8.0');
+                const appVersion = ref('0.8.1');
                 const editingMeal = reactive({ type: 'lunch', time: '12:00', name: '', amount: 1, unit: '份', calories: 0, carbs: 0, protein: 0, fat: 0, items: [] });
                 const tempMealBackup = ref(null);
                 // 「是否為組合餐」在 markup 裡原本被展開重複了 8 次,
