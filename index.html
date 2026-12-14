@@ -19,8 +19,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
 
     <!-- CSS 也要帶版號：tailwind.css 是 purge 產物，沒有 cache buster 時新 class 會被舊快取吃掉 -->
-    <link rel="stylesheet" href="tailwind.css?v=0.8.1">
-    <link rel="stylesheet" href="styles.css?v=0.8.1">
+    <link rel="stylesheet" href="tailwind.css?v=0.8.2">
+    <link rel="stylesheet" href="styles.css?v=0.8.2">
     <script src="https://unpkg.com/vue@3.5.35/dist/vue.global.prod.js"></script>
 
     <link rel="manifest" href='manifest.json'>
@@ -964,7 +964,7 @@
                                 <div class="space-y-3">
                                     <h3 class="text-xs font-black text-muted tracking-wide">常吃組合餐點 TOP 5</h3>
                                     <div v-if="exportStats.comboStats.topCombos.length > 0" class="space-y-2.5">
-                                        <div v-for="(c, i) in exportStats.comboStats.topCombos" :key="c.name"
+                                        <div v-for="(c, i) in exportStats.comboStats.topCombos" :key="c.name + '-' + c.items.join('+')"
                                             class="bg-page border border-line px-3.5 py-3 rounded-control space-y-1.5">
                                             <div class="flex items-center gap-2.5">
                                                 <span class="w-5 h-5 shrink-0 rounded-md bg-brand text-white text-[11px] font-black flex items-center justify-center tabular-nums">{{ i + 1 }}</span>
@@ -1011,6 +1011,8 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <p class="text-[11px] font-bold text-muted opacity-60">※ 單項組成相同（忽略順序與克數差異）的組合餐點會合併計算</p>
                         </template>
 
                         <div v-else class="flex items-center justify-center py-8 text-xs font-bold text-muted opacity-60">
@@ -2343,7 +2345,7 @@
 
     </div>
     <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-    <script type="module" src="app.js?v=0.8.1"></script>
+    <script type="module" src="app.js?v=0.8.2"></script>
 </body>
 
 </html>

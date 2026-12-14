@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { topMealRanking, topMealsByType, comboMealStats, monthsInRange } from './stats.js';
+import { topMealRanking, topMealsByType, comboMealStats, normalizeItemName, monthsInRange } from './stats.js';
 
 // 組合餐點本身與品項都計次;同名跨天累加
 assert.deepStrictEqual(topMealRanking([
@@ -23,6 +23,31 @@ assert.deepStrictEqual(topMealRanking([
 // 沒資料回空陣列
 assert.deepStrictEqual(topMealRanking([]), []);
 assert.deepStrictEqual(topMealRanking(undefined), []);
+
+// 組合餐點單項組成相同（順序或 g 數不同）在排行中也視為同一組合餐
+assert.deepStrictEqual(topMealRanking([
+    {
+        name: '雞胸肉 + 地瓜',
+        items: [{ name: '雞胸肉', amount: 150, unit: 'g' }, { name: '地瓜', amount: 100, unit: 'g' }]
+    },
+    {
+        name: '地瓜 + 雞胸肉',
+        items: [{ name: '地瓜', amount: 120, unit: 'g' }, { name: '雞胸肉', amount: 180, unit: 'g' }]
+    },
+], 5), [
+    { name: '地瓜', count: 2 },
+    { name: '地瓜 + 雞胸肉', count: 2 },
+    { name: '雞胸肉', count: 2 },
+]);
+
+// --- normalizeItemName ---
+assert.strictEqual(normalizeItemName('雞胸肉 150g'), '雞胸肉');
+assert.strictEqual(normalizeItemName('雞胸肉150.5G'), '雞胸肉');
+assert.strictEqual(normalizeItemName('地瓜(100克)'), '地瓜');
+assert.strictEqual(normalizeItemName('高麗菜（120公克）'), '高麗菜');
+assert.strictEqual(normalizeItemName('無糖豆漿 300ml'), '無糖豆漿');
+assert.strictEqual(normalizeItemName('7-11 雞胸肉'), '7-11 雞胸肉');
+assert.strictEqual(normalizeItemName('150g'), '150g'); // 整串都是克數時保留原名
 
 // --- topMealsByType ---
 
@@ -79,27 +104,37 @@ assert.deepStrictEqual(topMealsByType(undefined), {
 
 // --- comboMealStats ---
 
-// 一般餐點與組合餐點混合：正確過濾組合餐並計算筆數、佔比、平均、餐別分佈、排行與常見搭配
+// 一般餐點與組合餐點混合：單項組成相同（順序、amount/unit、品項夾帶克數不同）合併為同一組合餐
 assert.deepStrictEqual(comboMealStats([
     { type: 'breakfast', name: '水煮蛋', calories: 70, carbs: 1, protein: 6, fat: 5 },
     {
         type: 'lunch', name: '減脂便當', calories: 500, carbs: 50, protein: 40, fat: 15,
-        items: [{ name: '雞胸肉' }, { name: '地瓜' }, { name: '花椰菜' }]
+        items: [
+            { name: '雞胸肉', amount: 150, unit: 'g' },
+            { name: '地瓜', amount: 100, unit: 'g' },
+            { name: '花椰菜', amount: 80, unit: 'g' }
+        ]
     },
     {
         type: 'lunch', name: '減脂便當', calories: 600, carbs: 60, protein: 44, fat: 19,
-        items: [{ name: '雞胸肉' }, { name: '地瓜' }]
+        items: [
+            { name: '雞胸肉', amount: 180, unit: 'g' },
+            { name: '地瓜', amount: 120, unit: 'g' }
+        ]
     },
     {
-        type: 'dinner', name: '雞胸肉 + 地瓜', calories: 400, carbs: 40, protein: 36, fat: 10,
-        items: [{ name: '雞胸肉' }, { name: '地瓜' }]
+        type: 'dinner', name: '地瓜 + 雞胸肉', calories: 400, carbs: 40, protein: 36, fat: 10,
+        items: [
+            { name: '地瓜 100g', amount: 1, unit: '份' },
+            { name: '雞胸肉(120克)', amount: 1, unit: '份' }
+        ]
     },
     {
         type: 'unknown', name: '燕麥牛奶', calories: 300, carbs: 30, protein: 16, fat: 12,
-        items: [{ name: '燕麥' }, { name: '鮮奶' }, { name: ' ' }]
+        items: [{ name: '燕麥', amount: 50, unit: 'g' }, { name: '鮮奶', amount: 200, unit: 'ml' }, { name: ' ' }]
     },
     null,
-], undefined, 3), {
+], undefined, 4), {
     count: 4,
     totalMeals: 5,
     ratio: 80,
@@ -110,19 +145,35 @@ assert.deepStrictEqual(comboMealStats([
     avgItemCount: 2.5,
     byType: { breakfast: 0, lunch: 3, dinner: 1, snack: 0 },
     topCombos: [
-        { name: '減脂便當', count: 2, avgCalories: 550, avgCarbs: 55, avgProtein: 42, avgFat: 17, items: ['雞胸肉', '地瓜'] },
+        // 同為「地瓜 + 雞胸肉」的兩筆（即使順序與克數不同，一筆自訂名一筆自動名）合併計算，並沿用自訂名
+        { name: '減脂便當', count: 2, avgCalories: 500, avgCarbs: 50, avgProtein: 40, avgFat: 15, items: ['地瓜', '雞胸肉'] },
+        { name: '減脂便當', count: 1, avgCalories: 500, avgCarbs: 50, avgProtein: 40, avgFat: 15, items: ['地瓜', '花椰菜', '雞胸肉'] },
         { name: '燕麥牛奶', count: 1, avgCalories: 300, avgCarbs: 30, avgProtein: 16, avgFat: 12, items: ['燕麥', '鮮奶'] },
-        { name: '雞胸肉 + 地瓜', count: 1, avgCalories: 400, avgCarbs: 40, avgProtein: 36, avgFat: 10, items: ['雞胸肉', '地瓜'] },
     ],
     topComboItems: [
         { name: '地瓜', count: 3 },
         { name: '雞胸肉', count: 3 },
         { name: '燕麥', count: 1 },   // 同為 1 次時按名稱排序,'燕麥' < '花椰菜' < '鮮奶'
+        { name: '花椰菜', count: 1 },
     ],
     topPairs: [
         { name: '地瓜 + 雞胸肉', count: 3 },
     ],
 });
+
+// 自動命名的組合餐順序與克數不同 → 合併並以正規化名稱顯示（不殘留某次克數）
+assert.deepStrictEqual(comboMealStats([
+    {
+        type: 'breakfast', name: '雞胸肉 150g + 酪梨 50g', calories: 350, carbs: 10, protein: 35, fat: 18,
+        items: [{ name: '雞胸肉 150g' }, { name: '酪梨 50g' }]
+    },
+    {
+        type: 'breakfast', name: '酪梨 80g + 雞胸肉 120g', calories: 390, carbs: 12, protein: 29, fat: 24,
+        items: [{ name: '酪梨 80g' }, { name: '雞胸肉 120g' }]
+    },
+]).topCombos, [
+    { name: '酪梨 + 雞胸肉', count: 2, avgCalories: 370, avgCarbs: 11, avgProtein: 32, avgFat: 21, items: ['酪梨', '雞胸肉'] },
+]);
 
 // 無組合餐點或空資料 → 全為 0 / 空陣列
 assert.deepStrictEqual(comboMealStats([{ type: 'lunch', name: '白飯', calories: 200 }]), {
