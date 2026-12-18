@@ -6,10 +6,11 @@
         // fetch() 仍會吃瀏覽器 HTTP 快取,URL 不變就抓不到新檔,會出現
         // 「新 app.js 配舊模組」的 does not provide an export named ... 錯誤。
         // 版號要跟 index.html 的 app.js?v= 一起改(見 CLAUDE.md 的 commit 檢查清單)。
-        import { pickPriorityNutrient } from './recommend.js?v=0.8.2';
-        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.2';
-        import { topMealRanking, topMealsByType, comboMealStats, monthsInRange } from './stats.js?v=0.8.2';
-        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.2';
+        import { pickPriorityNutrient } from './recommend.js?v=0.8.3';
+        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.3';
+        import { topMealRanking, topMealsByType, comboMealStats, monthsInRange } from './stats.js?v=0.8.3';
+        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.3';
+        import { parseMealImport, stripImportSearch } from './mealImport.js?v=0.8.3';
 
         const { createApp, ref, reactive, computed, onMounted, watch } = Vue;
 
@@ -57,7 +58,7 @@
 
         createApp({
             setup() {
-                console.log('App initialization starting... v0.8.2');
+                console.log('App initialization starting... v0.8.3');
                 // 統一日期格式化工具 (確保 YYYY-MM-DD)
                 const formatDate = (d) => {
                     const y = d.getFullYear();
@@ -454,8 +455,9 @@
 
                 const editingIndex = ref(null);
                 const isAddingMeal = ref(false);
+                const isImportedMeal = ref(false);
                 const skipHistorySave = ref(false);
-                const appVersion = ref('0.8.2');
+                const appVersion = ref('0.8.3');
                 const editingMeal = reactive({ type: 'lunch', time: '12:00', name: '', amount: 1, unit: '份', calories: 0, carbs: 0, protein: 0, fat: 0, items: [] });
                 const tempMealBackup = ref(null);
                 // 「是否為組合餐」在 markup 裡原本被展開重複了 8 次,
@@ -1340,6 +1342,13 @@
 
                             // 初始載入：僅載入本月資料
                             await loadMonthData(new Date());
+
+                            // 若透過一鍵匯入連結進入，登入並載入完成後自動打開預填的新增餐點視窗
+                            if (pendingMealImport) {
+                                const payload = pendingMealImport;
+                                pendingMealImport = null;
+                                await applyImportedMeal(payload);
+                            }
                         } else {
                             initialized.value = true;
                         }
@@ -1633,6 +1642,65 @@
                     if (mealTimeIsSuggestion.value || !editingMeal.time) editingMeal.time = DEFAULT_MEAL_TIME[key];
                 };
 
+                // 進站時先暫存網址裡的匯入參數，待登入且載入完畢後才套用並清掉網址參數
+                let pendingMealImport = parseMealImport(window.location.search);
+
+                const applyImportedMeal = async (payload) => {
+                    if (!payload) return;
+                    if (payload.date) {
+                        const [y, m] = payload.date.split('-').map(Number);
+                        selectedDate.value = payload.date;
+                        pickerMonth.value = new Date(y, m - 1, 1);
+                        await loadMonthData(new Date(y, m - 1, 1));
+                    }
+                    if (showReportPage.value) closeReportPage();
+                    if (!allData[selectedDate.value]) {
+                        allData[selectedDate.value] = { planType: 'med', meals: [] };
+                    }
+                    let time, mealType, timeSuggested;
+                    if (payload.time) {
+                        time = payload.time;
+                        mealType = payload.type || mealTypeForTime(time);
+                        timeSuggested = false;
+                    } else if (payload.type) {
+                        mealType = payload.type;
+                        time = DEFAULT_MEAL_TIME[mealType];
+                        timeSuggested = true;
+                    } else {
+                        time = nowHHMM();
+                        mealType = mealTypeForTime(time);
+                        timeSuggested = true;
+                    }
+                    const items = JSON.parse(JSON.stringify(payload.items || []));
+                    const newMeal = {
+                        type: mealType,
+                        time,
+                        name: payload.name || '',
+                        amount: payload.amount || 1,
+                        unit: payload.unit || '份',
+                        calories: payload.calories || 0,
+                        carbs: payload.carbs || 0,
+                        protein: payload.protein || 0,
+                        fat: payload.fat || 0,
+                        items
+                    };
+                    Object.assign(editingMeal, newMeal);
+                    isNameAuto.value = !payload.hasExplicitName && items.length > 0;
+                    const newIndex = allData[selectedDate.value].meals.push(newMeal) - 1;
+                    editingIndex.value = newIndex;
+                    isAddingMeal.value = true;
+                    isImportedMeal.value = true;
+                    mealTimeIsSuggestion.value = timeSuggested;
+                    skipHistorySave.value = items.length > 0;
+                    lastAmount.value = newMeal.amount || 1;
+                    tempMealBackup.value = null;
+                    if (items.length > 0) updateTotalsFromItems();
+
+                    const nextSearch = stripImportSearch(window.location.search);
+                    const nextUrl = window.location.pathname + nextSearch + window.location.hash;
+                    window.history.replaceState(null, '', nextUrl);
+                };
+
                 // type 傳 null 時依當下時間推導餐別與時間;傳餐別時用該餐別的預設時間
                 const addMeal = (type = null) => {
                     if (!allData[selectedDate.value]) {
@@ -1646,6 +1714,7 @@
                     const newIndex = allData[selectedDate.value].meals.push(newMeal) - 1;
                     editingIndex.value = newIndex;
                     isAddingMeal.value = true;
+                    isImportedMeal.value = false;
                     mealTimeIsSuggestion.value = true; // 新增時的時間只是建議值,切餐別可覆蓋
                     skipHistorySave.value = false;
                     lastAmount.value = 1;
@@ -1660,6 +1729,7 @@
                     }
                     editingIndex.value = null;
                     isAddingMeal.value = false;
+                    isImportedMeal.value = false;
                     tempMealBackup.value = null;
                 };
 
@@ -1716,6 +1786,7 @@
                     sortMeals();
                     editingIndex.value = null;
                     isAddingMeal.value = false;
+                    isImportedMeal.value = false;
                     showSyncModal.value = false;
                     saveData();
                 };
@@ -1741,6 +1812,7 @@
                     
                     editingIndex.value = null;
                     isAddingMeal.value = false;
+                    isImportedMeal.value = false;
                     saveData();
                 };
 
@@ -1805,7 +1877,7 @@
                     initialized, user, saving, syncStuck, commitSave, showSettings, showHistory, showMonthPicker, historySearch, historySortBy, historySortOrder, historyTab, selectedDate, pickerMonth, loginEmail, loginPassword,
                     openHistory, closeHistory, historyPickMode, pendingHistoryMeal, chooseHistoryMeal, confirmHistoryAdd, priorityNutrient, priorityNutrientLabel,
                     pendingAmount, pendingAmountValid, pendingScaled, pendingType, pendingTime, pickPendingType, pendingTimeIsSuggestion,
-                    editingIndex, isAddingMeal, mealToDelete, historyToDelete, nutrientKeys, profile, plans, tempPlans, allData, mealHistory, visibleMealHistory, handleHistoryScroll, editingMeal, hasItems, showSyncModal, templates,
+                    editingIndex, isAddingMeal, isImportedMeal, mealToDelete, historyToDelete, nutrientKeys, profile, plans, tempPlans, allData, mealHistory, visibleMealHistory, handleHistoryScroll, editingMeal, hasItems, showSyncModal, templates,
                     currentMonthYearDisplay, calculatedTDEE, formatNum, formatFloat, scaleNutrients, lastAmount, prepareScale, onlyNumber,
                     settingsStep, setCalorieCenter, setNutrientCenter,
                     calendarDays, changePickerMonth, goToToday,
