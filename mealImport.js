@@ -206,11 +206,72 @@ const finalizePayload = (raw) => {
     };
 };
 
+const parseJsonImport = (jsonStr) => {
+    try {
+        const obj = JSON.parse(jsonStr);
+        if (!obj || typeof obj !== 'object') return null;
+        const items = Array.isArray(obj.items)
+            ? obj.items.map(it => typeof it === 'string'
+                ? parseItemToken(it)
+                : makeItem({
+                    name: it?.name,
+                    amount: it?.amount ?? it?.a,
+                    unit: it?.unit ?? it?.u,
+                    calories: it?.calories ?? it?.kcal ?? it?.k,
+                    carbs: it?.carbs ?? it?.carb ?? it?.c,
+                    protein: it?.protein ?? it?.pro ?? it?.p,
+                    fat: it?.fat ?? it?.f
+                }))
+            : [];
+        return finalizePayload({
+            date: obj.date ?? obj.d,
+            time: obj.time ?? obj.t,
+            type: obj.type ?? obj.mealType,
+            name: obj.name ?? obj.n,
+            amount: obj.amount ?? obj.a,
+            unit: obj.unit ?? obj.u,
+            calories: obj.calories ?? obj.kcal ?? obj.k,
+            carbs: obj.carbs ?? obj.carb ?? obj.c,
+            protein: obj.protein ?? obj.pro ?? obj.p,
+            fat: obj.fat ?? obj.f,
+            items
+        });
+    } catch {
+        return null;
+    }
+};
+
+// 整理使用者手動貼上的內容：支援純 import=...、?import=...、完整網址、
+// Markdown 連結 [文字](網址)、程式碼區塊／反引號包裹與純 JSON。
+const normalizeRawImportInput = (raw) => {
+    let s = String(raw ?? '').trim();
+    if (!s) return '';
+    s = s.replace(/^```[\w-]*\s*/, '').replace(/\s*```$/, '').trim();
+    s = s.replace(/^[`<"']+/, '').replace(/[`>"']+$/, '').trim();
+    const mdLink = s.match(/\]\(([^)]+)\)/);
+    if (mdLink) s = mdLink[1].trim();
+    if (s.startsWith('{')) return s;
+    s = s.replace(/[\r\n]+/g, '');
+    const qIdx = s.indexOf('?');
+    if (qIdx !== -1 && (/^https?:\/\//i.test(s) || qIdx === 0 || s.slice(qIdx + 1).includes('import='))) {
+        s = s.slice(qIdx + 1);
+    }
+    const hashIdx = s.indexOf('#');
+    if (hashIdx !== -1) s = s.slice(0, hashIdx);
+    return s;
+};
+
 export function parseMealImport(searchOrParams) {
     if (!searchOrParams) return null;
-    const params = searchOrParams instanceof URLSearchParams
-        ? searchOrParams
-        : new URLSearchParams(String(searchOrParams).replace(/^\?/, ''));
+    let params;
+    if (searchOrParams instanceof URLSearchParams) {
+        params = searchOrParams;
+    } else {
+        const normalized = normalizeRawImportInput(searchOrParams);
+        if (!normalized) return null;
+        if (normalized.startsWith('{')) return parseJsonImport(normalized);
+        params = new URLSearchParams(normalized);
+    }
 
     const flag = params.get('import');
     if (flag === null) return null;
@@ -218,38 +279,7 @@ export function parseMealImport(searchOrParams) {
     if (trimmedFlag === '0' || trimmedFlag.toLowerCase() === 'false') return null;
 
     if (trimmedFlag.startsWith('{')) {
-        try {
-            const obj = JSON.parse(trimmedFlag);
-            if (!obj || typeof obj !== 'object') return null;
-            const items = Array.isArray(obj.items)
-                ? obj.items.map(it => typeof it === 'string'
-                    ? parseItemToken(it)
-                    : makeItem({
-                        name: it?.name,
-                        amount: it?.amount ?? it?.a,
-                        unit: it?.unit ?? it?.u,
-                        calories: it?.calories ?? it?.kcal ?? it?.k,
-                        carbs: it?.carbs ?? it?.carb ?? it?.c,
-                        protein: it?.protein ?? it?.pro ?? it?.p,
-                        fat: it?.fat ?? it?.f
-                    }))
-                : [];
-            return finalizePayload({
-                date: obj.date ?? obj.d,
-                time: obj.time ?? obj.t,
-                type: obj.type ?? obj.mealType,
-                name: obj.name ?? obj.n,
-                amount: obj.amount ?? obj.a,
-                unit: obj.unit ?? obj.u,
-                calories: obj.calories ?? obj.kcal ?? obj.k,
-                carbs: obj.carbs ?? obj.carb ?? obj.c,
-                protein: obj.protein ?? obj.pro ?? obj.p,
-                fat: obj.fat ?? obj.f,
-                items
-            });
-        } catch {
-            return null;
-        }
+        return parseJsonImport(trimmedFlag);
     }
 
     const items = params.getAll('item').map(parseItemToken).filter(Boolean);

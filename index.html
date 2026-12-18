@@ -19,8 +19,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
 
     <!-- CSS 也要帶版號：tailwind.css 是 purge 產物，沒有 cache buster 時新 class 會被舊快取吃掉 -->
-    <link rel="stylesheet" href="tailwind.css?v=0.8.4">
-    <link rel="stylesheet" href="styles.css?v=0.8.4">
+    <link rel="stylesheet" href="tailwind.css?v=0.8.5">
+    <link rel="stylesheet" href="styles.css?v=0.8.5">
     <script src="https://unpkg.com/vue@3.5.35/dist/vue.global.prod.js"></script>
 
     <link rel="manifest" href='manifest.json'>
@@ -1240,7 +1240,7 @@
                     <div>
                         <h3 class="text-3xl font-black text-ink tracking-tight">{{ isAddingMeal ? '新增餐點' : '編輯餐點'
                             }}</h3>
-                        <p v-if="isAddingMeal && isImportedMeal" class="text-[11px] font-bold text-brand mt-1">已從外部連結匯入，請確認數值後儲存</p>
+                        <p v-if="isAddingMeal && isImportedMeal" class="text-[11px] font-bold text-brand mt-1">已匯入餐點參數，請確認數值後儲存</p>
                     </div>
                     <button @click="cancelEdit"
                         class="w-10 h-10 flex items-center justify-center bg-page rounded-full text-muted hover:text-ink transition-all hover:rotate-90">
@@ -1263,10 +1263,42 @@
                                  （它是 Modal 的大標題輸入），但 outline-none 之後不能什麼指示都沒有。 -->
                             <div class="absolute -bottom-1 left-0 w-10 peer-focus:w-full h-1 bg-brand rounded-full transition-all duration-300"></div>
                         </div>
-                        <button v-if="isAddingMeal" @click="openHistory()"
-                            class="shrink-0 bg-brand-soft text-brand text-xs font-black uppercase tracking-widest hover:brightness-95 px-4 py-2.5 rounded-control transition-all shadow-sm">
-                            食物資料庫
-                        </button>
+                        <div v-if="isAddingMeal" class="flex flex-col gap-1.5 shrink-0">
+                            <button type="button" @click="openHistory()"
+                                class="bg-brand-soft text-brand text-xs font-black uppercase tracking-widest hover:brightness-95 px-4 py-2 rounded-control transition-all shadow-sm">
+                                食物資料庫
+                            </button>
+                            <button type="button" @click="showImportInput = !showImportInput; importParamError = ''"
+                                class="text-xs font-black tracking-wide px-4 py-2 rounded-control border transition-all"
+                                :class="showImportInput ? 'bg-brand text-white border-brand shadow-sm' : 'bg-page text-muted border-line hover:text-brand hover:border-brand/40'">
+                                貼上參數
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 貼上匯入參數（可收合） -->
+                    <div v-if="isAddingMeal && showImportInput" class="bg-page border border-brand/25 rounded-card p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2 px-0.5">
+                            <span class="text-[11px] font-black text-brand">貼上 Gemini 匯入參數</span>
+                            <button type="button" @click="pasteImportFromClipboard"
+                                class="text-[11px] font-black text-muted hover:text-brand transition-colors">
+                                從剪貼簿貼上
+                            </button>
+                        </div>
+                        <textarea v-model="importParamInput"
+                            @input="importParamError = ''"
+                            @keydown.enter.exact.prevent="applyPastedImport"
+                            rows="2"
+                            class="w-full px-3.5 py-2.5 text-xs font-bold text-ink outline-none resize-none"
+                            placeholder="貼上 import=1&... 或完整連結"></textarea>
+                        <div class="flex items-center justify-between gap-2">
+                            <p v-if="importParamError" class="text-[11px] font-bold text-danger">{{ importParamError }}</p>
+                            <span v-else class="text-[10px] font-bold text-muted opacity-70">支援單餐與組合餐，不需 URL 編碼</span>
+                            <button type="button" @click="applyPastedImport"
+                                class="shrink-0 px-4 py-2 bg-brand text-white rounded-control text-xs font-black hover:opacity-90 active:scale-95 transition-all shadow-sm">
+                                帶入
+                            </button>
+                        </div>
                     </div>
 
                     <!-- 第2排: 餐別 (圓形圖示 + 文字) -->
@@ -2392,7 +2424,7 @@
 
     </div>
     <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-    <script type="module" src="app.js?v=0.8.4"></script>
+    <script type="module" src="app.js?v=0.8.5"></script>
 </body>
 
 </html>

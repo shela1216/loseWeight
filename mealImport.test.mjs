@@ -93,6 +93,28 @@ assert.strictEqual(parseMealImport(`?import=${jsonPayload}`).calories, 310);
 assert.strictEqual(parseMealImport('?import={broken'), null);
 assert.strictEqual(parseMealImport('?import=1'), null);
 
+// 貼上純參數、完整網址、Markdown 連結、程式碼區塊與純 JSON 皆可辨識
+assert.strictEqual(
+    parseMealImport('import=1&type=dinner&time=19:30&name=海鮮火鍋&a=1&u=份&k=425&p=63&f=6.25&c=20.5').name,
+    '海鮮火鍋'
+);
+assert.strictEqual(
+    parseMealImport('https://loseweight.tutubot.net/?import=1&name=雞胸肉&k=220#top').calories,
+    220
+);
+assert.strictEqual(
+    parseMealImport('[匯入](https://loseweight.tutubot.net/?import=1&name=地瓜&a=150&u=g&k=180)').unit,
+    'g'
+);
+assert.strictEqual(
+    parseMealImport('```\nimport=1&name=水煮蛋&k=70\n```').name,
+    '水煮蛋'
+);
+assert.strictEqual(
+    parseMealImport('{"name":"牛奶","amount":250,"unit":"ml","kcal":160,"protein":8,"fat":9,"carbs":12}').unit,
+    'ml'
+);
+
 // --- stripImportSearch ---
 assert.strictEqual(stripImportSearch('?import=1&name=飯&k=200&keep=yes'), '?keep=yes');
 assert.strictEqual(stripImportSearch('?import=1&item=a;k100&item=b;k200'), '');

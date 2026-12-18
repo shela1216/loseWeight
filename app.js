@@ -6,11 +6,11 @@
         // fetch() 仍會吃瀏覽器 HTTP 快取,URL 不變就抓不到新檔,會出現
         // 「新 app.js 配舊模組」的 does not provide an export named ... 錯誤。
         // 版號要跟 index.html 的 app.js?v= 一起改(見 CLAUDE.md 的 commit 檢查清單)。
-        import { pickPriorityNutrient } from './recommend.js?v=0.8.4';
-        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.4';
-        import { topMealRanking, topMealsByType, comboMealStats, topCombosByType, monthsInRange } from './stats.js?v=0.8.4';
-        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.4';
-        import { parseMealImport, stripImportSearch } from './mealImport.js?v=0.8.4';
+        import { pickPriorityNutrient } from './recommend.js?v=0.8.5';
+        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.5';
+        import { topMealRanking, topMealsByType, comboMealStats, topCombosByType, monthsInRange } from './stats.js?v=0.8.5';
+        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.5';
+        import { parseMealImport, stripImportSearch } from './mealImport.js?v=0.8.5';
 
         const { createApp, ref, reactive, computed, onMounted, watch } = Vue;
 
@@ -58,7 +58,7 @@
 
         createApp({
             setup() {
-                console.log('App initialization starting... v0.8.4');
+                console.log('App initialization starting... v0.8.5');
                 // 統一日期格式化工具 (確保 YYYY-MM-DD)
                 const formatDate = (d) => {
                     const y = d.getFullYear();
@@ -468,8 +468,11 @@
                 const editingIndex = ref(null);
                 const isAddingMeal = ref(false);
                 const isImportedMeal = ref(false);
+                const showImportInput = ref(false);
+                const importParamInput = ref('');
+                const importParamError = ref('');
                 const skipHistorySave = ref(false);
-                const appVersion = ref('0.8.4');
+                const appVersion = ref('0.8.5');
                 const editingMeal = reactive({ type: 'lunch', time: '12:00', name: '', amount: 1, unit: '份', calories: 0, carbs: 0, protein: 0, fat: 0, items: [] });
                 const tempMealBackup = ref(null);
                 // 「是否為組合餐」在 markup 裡原本被展開重複了 8 次,
@@ -1657,9 +1660,20 @@
                 // 進站時先暫存網址裡的匯入參數，待登入且載入完畢後才套用並清掉網址參數
                 let pendingMealImport = parseMealImport(window.location.search);
 
-                const applyImportedMeal = async (payload) => {
+                const resetImportPanel = () => {
+                    showImportInput.value = false;
+                    importParamInput.value = '';
+                    importParamError.value = '';
+                };
+
+                const applyImportedMeal = async (payload, { fromUrl = true } = {}) => {
                     if (!payload) return;
-                    if (payload.date) {
+                    const reusingSlot = !fromUrl && isAddingMeal.value && editingIndex.value !== null;
+                    if (payload.date && payload.date !== selectedDate.value) {
+                        if (reusingSlot) {
+                            allData[selectedDate.value].meals.splice(editingIndex.value, 1);
+                            editingIndex.value = null;
+                        }
                         const [y, m] = payload.date.split('-').map(Number);
                         selectedDate.value = payload.date;
                         pickerMonth.value = new Date(y, m - 1, 1);
@@ -1678,6 +1692,10 @@
                         mealType = payload.type;
                         time = DEFAULT_MEAL_TIME[mealType];
                         timeSuggested = true;
+                    } else if (reusingSlot && editingMeal.time) {
+                        time = editingMeal.time;
+                        mealType = editingMeal.type || mealTypeForTime(time);
+                        timeSuggested = mealTimeIsSuggestion.value;
                     } else {
                         time = nowHHMM();
                         mealType = mealTypeForTime(time);
@@ -1698,8 +1716,11 @@
                     };
                     Object.assign(editingMeal, newMeal);
                     isNameAuto.value = !payload.hasExplicitName && items.length > 0;
-                    const newIndex = allData[selectedDate.value].meals.push(newMeal) - 1;
-                    editingIndex.value = newIndex;
+                    if (reusingSlot && editingIndex.value !== null) {
+                        allData[selectedDate.value].meals[editingIndex.value] = newMeal;
+                    } else {
+                        editingIndex.value = allData[selectedDate.value].meals.push(newMeal) - 1;
+                    }
                     isAddingMeal.value = true;
                     isImportedMeal.value = true;
                     mealTimeIsSuggestion.value = timeSuggested;
@@ -1708,9 +1729,40 @@
                     tempMealBackup.value = null;
                     if (items.length > 0) updateTotalsFromItems();
 
-                    const nextSearch = stripImportSearch(window.location.search);
-                    const nextUrl = window.location.pathname + nextSearch + window.location.hash;
-                    window.history.replaceState(null, '', nextUrl);
+                    if (fromUrl) {
+                        const nextSearch = stripImportSearch(window.location.search);
+                        const nextUrl = window.location.pathname + nextSearch + window.location.hash;
+                        window.history.replaceState(null, '', nextUrl);
+                    }
+                };
+
+                const applyPastedImport = async () => {
+                    const payload = parseMealImport(importParamInput.value);
+                    if (!payload) {
+                        importParamError.value = '格式無法辨識，請貼上包含 import= 的參數或完整連結';
+                        return;
+                    }
+                    resetImportPanel();
+                    await applyImportedMeal(payload, { fromUrl: false });
+                };
+
+                const pasteImportFromClipboard = async () => {
+                    importParamError.value = '';
+                    if (!navigator.clipboard || !navigator.clipboard.readText) {
+                        importParamError.value = '此瀏覽器不支援直接讀取剪貼簿，請手動貼上';
+                        return;
+                    }
+                    try {
+                        const text = await navigator.clipboard.readText();
+                        if (!text || !text.trim()) {
+                            importParamError.value = '剪貼簿目前是空的';
+                            return;
+                        }
+                        importParamInput.value = text;
+                        await applyPastedImport();
+                    } catch {
+                        importParamError.value = '無法讀取剪貼簿，請手動長按貼上';
+                    }
                 };
 
                 // type 傳 null 時依當下時間推導餐別與時間;傳餐別時用該餐別的預設時間
@@ -1727,6 +1779,7 @@
                     editingIndex.value = newIndex;
                     isAddingMeal.value = true;
                     isImportedMeal.value = false;
+                    resetImportPanel();
                     mealTimeIsSuggestion.value = true; // 新增時的時間只是建議值,切餐別可覆蓋
                     skipHistorySave.value = false;
                     lastAmount.value = 1;
@@ -1742,6 +1795,7 @@
                     editingIndex.value = null;
                     isAddingMeal.value = false;
                     isImportedMeal.value = false;
+                    resetImportPanel();
                     tempMealBackup.value = null;
                 };
 
@@ -1799,6 +1853,7 @@
                     editingIndex.value = null;
                     isAddingMeal.value = false;
                     isImportedMeal.value = false;
+                    resetImportPanel();
                     showSyncModal.value = false;
                     saveData();
                 };
@@ -1825,6 +1880,7 @@
                     editingIndex.value = null;
                     isAddingMeal.value = false;
                     isImportedMeal.value = false;
+                    resetImportPanel();
                     saveData();
                 };
 
@@ -1889,7 +1945,7 @@
                     initialized, user, saving, syncStuck, commitSave, showSettings, showHistory, showMonthPicker, historySearch, historySortBy, historySortOrder, historyTab, selectedDate, pickerMonth, loginEmail, loginPassword,
                     openHistory, closeHistory, historyPickMode, pendingHistoryMeal, chooseHistoryMeal, confirmHistoryAdd, priorityNutrient, priorityNutrientLabel,
                     pendingAmount, pendingAmountValid, pendingScaled, pendingType, pendingTime, pickPendingType, pendingTimeIsSuggestion,
-                    editingIndex, isAddingMeal, isImportedMeal, mealToDelete, historyToDelete, nutrientKeys, profile, plans, tempPlans, allData, mealHistory, visibleMealHistory, handleHistoryScroll, editingMeal, hasItems, showSyncModal, templates,
+                    editingIndex, isAddingMeal, isImportedMeal, showImportInput, importParamInput, importParamError, applyPastedImport, pasteImportFromClipboard, mealToDelete, historyToDelete, nutrientKeys, profile, plans, tempPlans, allData, mealHistory, visibleMealHistory, handleHistoryScroll, editingMeal, hasItems, showSyncModal, templates,
                     currentMonthYearDisplay, calculatedTDEE, formatNum, formatFloat, scaleNutrients, lastAmount, prepareScale, onlyNumber,
                     settingsStep, setCalorieCenter, setNutrientCenter,
                     calendarDays, changePickerMonth, goToToday,
