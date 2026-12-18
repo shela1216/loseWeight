@@ -6,11 +6,11 @@
         // fetch() 仍會吃瀏覽器 HTTP 快取,URL 不變就抓不到新檔,會出現
         // 「新 app.js 配舊模組」的 does not provide an export named ... 錯誤。
         // 版號要跟 index.html 的 app.js?v= 一起改(見 CLAUDE.md 的 commit 檢查清單)。
-        import { pickPriorityNutrient } from './recommend.js?v=0.8.3';
-        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.3';
-        import { topMealRanking, topMealsByType, comboMealStats, monthsInRange } from './stats.js?v=0.8.3';
-        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.3';
-        import { parseMealImport, stripImportSearch } from './mealImport.js?v=0.8.3';
+        import { pickPriorityNutrient } from './recommend.js?v=0.8.4';
+        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.4';
+        import { topMealRanking, topMealsByType, comboMealStats, topCombosByType, monthsInRange } from './stats.js?v=0.8.4';
+        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.4';
+        import { parseMealImport, stripImportSearch } from './mealImport.js?v=0.8.4';
 
         const { createApp, ref, reactive, computed, onMounted, watch } = Vue;
 
@@ -58,7 +58,7 @@
 
         createApp({
             setup() {
-                console.log('App initialization starting... v0.8.3');
+                console.log('App initialization starting... v0.8.4');
                 // 統一日期格式化工具 (確保 YYYY-MM-DD)
                 const formatDate = (d) => {
                     const y = d.getFullYear();
@@ -89,6 +89,8 @@
                 const showReportPage = ref(false);
                 const isLoadingReport = ref(false);
                 const showDateFilter = ref(false);
+                const topMealTypeTab = ref('breakfast');
+                const comboMealTypeTab = ref('breakfast');
                 const activeQuickRange = ref(null);
                 const exportRange = reactive({ start: formatDate(new Date(new Date().setDate(new Date().getDate() - 7))), end: formatDate(new Date()) });
                 const excludedDates = ref(new Set());
@@ -226,6 +228,14 @@
                         await ensureRangeLoaded();
                         if (reqId !== reportReqId || !showReportPage.value) return;
                         exportStats.value = getRangeStats();
+                        // 若目前選中的餐別 tab 無資料，自動切到第一個有資料的餐別
+                        const firstWithData = (map) => mealTypes.find(t => (map[t.key] || []).length > 0)?.key || 'breakfast';
+                        if (!(exportStats.value.topMealsByType[topMealTypeTab.value] || []).length) {
+                            topMealTypeTab.value = firstWithData(exportStats.value.topMealsByType);
+                        }
+                        if (!(exportStats.value.topCombosByType[comboMealTypeTab.value] || []).length) {
+                            comboMealTypeTab.value = firstWithData(exportStats.value.topCombosByType);
+                        }
                     } finally {
                         if (reqId === reportReqId) isLoadingReport.value = false;
                     }
@@ -284,6 +294,7 @@
                         typeAverages: {}, // 各碳日實際平均攝取
                         topMeals: [],
                         topMealsByType: {},
+                        topCombosByType: {},
                         comboStats: null,
                         nutrientPercents: { carbs: 0, protein: 0, fat: 0 }
                     };
@@ -359,6 +370,7 @@
                     stats.topMeals = topMealRanking(stats.meals);
                     const mealTypeKeys = mealTypes.map(t => t.key);
                     stats.topMealsByType = topMealsByType(stats.meals, mealTypeKeys);
+                    stats.topCombosByType = topCombosByType(stats.meals, mealTypeKeys);
                     stats.comboStats = comboMealStats(stats.meals, mealTypeKeys);
 
                     const cCal = stats.totalCarbs * 4;
@@ -457,7 +469,7 @@
                 const isAddingMeal = ref(false);
                 const isImportedMeal = ref(false);
                 const skipHistorySave = ref(false);
-                const appVersion = ref('0.8.3');
+                const appVersion = ref('0.8.4');
                 const editingMeal = reactive({ type: 'lunch', time: '12:00', name: '', amount: 1, unit: '份', calories: 0, carbs: 0, protein: 0, fat: 0, items: [] });
                 const tempMealBackup = ref(null);
                 // 「是否為組合餐」在 markup 裡原本被展開重複了 8 次,
@@ -2017,6 +2029,7 @@
                     beginItemAmount, changeItemAmount,
                     quickNutrientInput, parseQuickInput, parseItemInput,
                     showReportPage, isLoadingReport, showDateFilter, activeQuickRange,
+                    topMealTypeTab, comboMealTypeTab,
                     exportRange, openReportPage, closeReportPage, refreshReport, jumpToReportDay,
                     getRangeStats, exportStats, dayTimeline, getWeekdayLabel,
                     excludedDates, exportDateList, includedDateCount, isRangeInvalid,

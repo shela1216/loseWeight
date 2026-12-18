@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { topMealRanking, topMealsByType, comboMealStats, normalizeItemName, monthsInRange } from './stats.js';
+import { topMealRanking, topMealsByType, comboMealStats, topCombosByType, normalizeItemName, monthsInRange } from './stats.js';
 
 // 組合餐點本身與品項都計次;同名跨天累加
 assert.deepStrictEqual(topMealRanking([
@@ -204,6 +204,50 @@ assert.deepStrictEqual(comboMealStats(undefined), {
     topCombos: [],
     topComboItems: [],
     topPairs: [],
+});
+
+// --- topCombosByType ---
+
+// 依餐別分別計算組合餐點排行，同組成（順序與克數不同）在同餐別內合併、跨餐別獨立計算；
+// 一般餐點忽略，缺漏或未知餐別歸入 'lunch'
+const combosByType = topCombosByType([
+    { type: 'breakfast', name: '水煮蛋', calories: 70 }, // 非組合餐忽略
+    {
+        type: 'breakfast', name: '燕麥 + 鮮奶', calories: 300, carbs: 40, protein: 12, fat: 8,
+        items: [{ name: '燕麥 50g' }, { name: '鮮奶 200ml' }]
+    },
+    {
+        type: 'breakfast', name: '鮮奶 + 燕麥', calories: 340, carbs: 44, protein: 14, fat: 10,
+        items: [{ name: '鮮奶 250ml' }, { name: '燕麥 60g' }]
+    },
+    {
+        type: 'lunch', name: '減脂便當', calories: 500, carbs: 50, protein: 40, fat: 12,
+        items: [{ name: '雞胸肉' }, { name: '地瓜' }]
+    },
+    {
+        type: 'unknown', name: '沙拉碗', calories: 400, carbs: 20, protein: 30, fat: 20,
+        items: [{ name: '生菜' }, { name: '鮭魚' }]
+    },
+    {
+        type: 'dinner', name: '減脂便當', calories: 480, carbs: 45, protein: 42, fat: 10,
+        items: [{ name: '雞胸肉' }, { name: '地瓜' }]
+    },
+    null,
+], undefined, 5);
+
+assert.strictEqual(combosByType.breakfast.length, 1);
+assert.strictEqual(combosByType.breakfast[0].count, 2);
+assert.strictEqual(combosByType.breakfast[0].avgCalories, 320);
+assert.strictEqual(combosByType.lunch.length, 2);
+assert.strictEqual(combosByType.dinner.length, 1);
+assert.strictEqual(combosByType.dinner[0].name, '減脂便當');
+assert.deepStrictEqual(combosByType.snack, []);
+
+assert.deepStrictEqual(topCombosByType(undefined), {
+    breakfast: [],
+    lunch: [],
+    dinner: [],
+    snack: [],
 });
 
 // --- monthsInRange ---

@@ -247,3 +247,20 @@ export function comboMealStats(meals, types = ['breakfast', 'lunch', 'dinner', '
         topPairs
     };
 }
+
+// 依餐別分組的常吃組合餐點排行。沿用 comboMealStats 的合併與平均計算規則，
+// 缺漏或未知餐別與 topMealsByType / getMealMeta 一致，歸入預設餐別 'lunch'。
+export function topCombosByType(meals, types = ['breakfast', 'lunch', 'dinner', 'snack'], limit = 5) {
+    const typeKeys = types || [];
+    const buckets = new Map(typeKeys.map(t => [t, []]));
+    (meals || []).forEach(m => {
+        if (!m || !Array.isArray(m.items) || m.items.length === 0) return;
+        const key = buckets.has(m.type) ? m.type : (buckets.has('lunch') ? 'lunch' : null);
+        if (key !== null) buckets.get(key).push(m);
+    });
+    const out = {};
+    buckets.forEach((list, key) => {
+        out[key] = comboMealStats(list, typeKeys, limit).topCombos;
+    });
+    return out;
+}

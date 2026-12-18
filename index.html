@@ -19,8 +19,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
 
     <!-- CSS 也要帶版號：tailwind.css 是 purge 產物，沒有 cache buster 時新 class 會被舊快取吃掉 -->
-    <link rel="stylesheet" href="tailwind.css?v=0.8.3">
-    <link rel="stylesheet" href="styles.css?v=0.8.3">
+    <link rel="stylesheet" href="tailwind.css?v=0.8.4">
+    <link rel="stylesheet" href="styles.css?v=0.8.4">
     <script src="https://unpkg.com/vue@3.5.35/dist/vue.global.prod.js"></script>
 
     <link rel="manifest" href='manifest.json'>
@@ -887,31 +887,35 @@
                             </div>
                         </div>
 
-                        <!-- 依餐別常吃餐點 -->
+                        <!-- 依餐別常吃餐點（Tab 切換） -->
                         <div class="pt-4 border-t border-line space-y-3">
-                            <h3 class="text-xs font-black text-muted tracking-wide">各餐別最常吃</h3>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                                <div v-for="mt in mealTypes" :key="mt.key"
-                                    class="bg-page border border-line rounded-card p-4 space-y-2.5">
-                                    <div class="flex items-center gap-2 pb-2 border-b border-line/70">
-                                        <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: mt.color }"></span>
-                                        <span class="text-xs font-black" :style="{ color: mt.color }">{{ mt.label }}</span>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h3 class="text-xs font-black text-muted tracking-wide">各餐別最常吃</h3>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-page border border-line p-1.5 rounded-control">
+                                <button type="button" v-for="mt in mealTypes" :key="mt.key"
+                                    @click="topMealTypeTab = mt.key"
+                                    class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-chip text-xs font-black transition-all"
+                                    :class="topMealTypeTab === mt.key ? 'shadow-sm' : 'text-muted hover:text-ink hover:bg-surface'"
+                                    :style="topMealTypeTab === mt.key ? { backgroundColor: mt.color, color: '#ffffff' } : {}">
+                                    <span>{{ mt.label }}</span>
+                                </button>
+                            </div>
+                            <div class="bg-page border border-line rounded-card p-4 space-y-2">
+                                <template v-if="(exportStats.topMealsByType[topMealTypeTab] || []).length > 0">
+                                    <div v-for="(m, i) in exportStats.topMealsByType[topMealTypeTab]" :key="topMealTypeTab + '-' + m.name"
+                                        class="flex items-center gap-2.5 bg-surface border border-line px-3.5 py-2.5 rounded-control">
+                                        <span class="w-5 h-5 shrink-0 rounded-md text-[11px] font-black flex items-center justify-center tabular-nums"
+                                            :style="{ color: getMealMeta(topMealTypeTab).color, backgroundColor: getMealMeta(topMealTypeTab).color + '1f' }">{{ i + 1 }}</span>
+                                        <span class="flex-1 text-xs font-bold text-ink truncate">{{ m.name }}</span>
+                                        <span class="text-xs font-black tabular-nums shrink-0" :style="{ color: getMealMeta(topMealTypeTab).color }">
+                                            {{ m.count }} <span class="text-[10px] font-bold text-muted">次</span>
+                                        </span>
                                     </div>
-                                    <div v-if="(exportStats.topMealsByType[mt.key] || []).length > 0" class="space-y-2">
-                                        <div v-for="(m, i) in exportStats.topMealsByType[mt.key]" :key="m.name"
-                                            class="flex items-center gap-2.5">
-                                            <span class="w-5 h-5 shrink-0 rounded-md text-[11px] font-black flex items-center justify-center tabular-nums"
-                                                :style="{ color: mt.color, backgroundColor: mt.color + '1f' }">{{ i + 1 }}</span>
-                                            <span class="flex-1 text-xs font-bold text-ink truncate">{{ m.name }}</span>
-                                            <span class="text-xs font-black tabular-nums shrink-0" :style="{ color: mt.color }">
-                                                {{ m.count }} <span class="text-[10px] font-bold text-muted">次</span>
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <p v-else class="py-4 text-center text-[11px] font-bold text-muted opacity-60">
-                                        此區間尚無紀錄
-                                    </p>
-                                </div>
+                                </template>
+                                <p v-else class="py-6 text-center text-xs font-bold text-muted opacity-60">
+                                    此區間尚無{{ getMealMeta(topMealTypeTab).name }}紀錄
+                                </p>
                             </div>
                         </div>
 
@@ -1009,6 +1013,48 @@
                                             </span>
                                         </div>
                                     </div>
+                                </div>
+                            </div>
+
+                            <!-- 各餐別常吃組合餐點（Tab 切換） -->
+                            <div class="pt-4 border-t border-line space-y-3">
+                                <h3 class="text-xs font-black text-muted tracking-wide">各餐別常吃組合餐點 TOP 5</h3>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-page border border-line p-1.5 rounded-control">
+                                    <button type="button" v-for="mt in mealTypes" :key="mt.key"
+                                        @click="comboMealTypeTab = mt.key"
+                                        class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-chip text-xs font-black transition-all"
+                                        :class="comboMealTypeTab === mt.key ? 'shadow-sm' : 'text-muted hover:text-ink hover:bg-surface'"
+                                        :style="comboMealTypeTab === mt.key ? { backgroundColor: mt.color, color: '#ffffff' } : {}">
+                                        <span>{{ mt.label }}</span>
+                                        <span class="text-[10px] font-bold tabular-nums opacity-70">{{ exportStats.comboStats.byType[mt.key] || 0 }}</span>
+                                    </button>
+                                </div>
+                                <div class="bg-page border border-line rounded-card p-4 space-y-2.5">
+                                    <template v-if="(exportStats.topCombosByType[comboMealTypeTab] || []).length > 0">
+                                        <div v-for="(c, i) in exportStats.topCombosByType[comboMealTypeTab]" :key="comboMealTypeTab + '-' + c.name + '-' + c.items.join('+')"
+                                            class="bg-surface border border-line px-3.5 py-3 rounded-control space-y-1.5">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="w-5 h-5 shrink-0 rounded-md text-[11px] font-black flex items-center justify-center tabular-nums"
+                                                    :style="{ color: getMealMeta(comboMealTypeTab).color, backgroundColor: getMealMeta(comboMealTypeTab).color + '1f' }">{{ i + 1 }}</span>
+                                                <span class="flex-1 text-xs font-black text-ink truncate">{{ c.name }}</span>
+                                                <span class="text-xs font-black tabular-nums shrink-0" :style="{ color: getMealMeta(comboMealTypeTab).color }">
+                                                    {{ c.count }} <span class="text-[10px] font-bold text-muted">次</span>
+                                                </span>
+                                            </div>
+                                            <div class="pl-7 text-[11px] font-bold text-muted tabular-nums">
+                                                均 {{ c.avgCalories }} kcal · 碳 {{ c.avgCarbs }}g · 蛋 {{ c.avgProtein }}g · 脂 {{ c.avgFat }}g
+                                            </div>
+                                            <div v-if="c.items.length > 0 && c.items.join(' + ') !== c.name" class="pl-7 flex flex-wrap gap-1">
+                                                <span v-for="itemName in c.items" :key="itemName"
+                                                    class="text-[10px] font-bold text-muted bg-page border border-line px-1.5 py-0.5 rounded-md">
+                                                    {{ itemName }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <p v-else class="py-6 text-center text-xs font-bold text-muted opacity-60">
+                                        此區間尚無{{ getMealMeta(comboMealTypeTab).name }}組合餐點紀錄
+                                    </p>
                                 </div>
                             </div>
 
@@ -2346,7 +2392,7 @@
 
     </div>
     <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-    <script type="module" src="app.js?v=0.8.3"></script>
+    <script type="module" src="app.js?v=0.8.4"></script>
 </body>
 
 </html>
