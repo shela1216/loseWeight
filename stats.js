@@ -125,7 +125,7 @@ export function topMealsByType(meals, types = ['breakfast', 'lunch', 'dinner', '
 }
 
 // 組合餐點統計：僅篩選 items 非空的餐點，統計筆數佔比、平均熱量與營養素、
-// 平均品項數、各餐別分佈、常吃組合餐點 TOP N、常用單品 TOP N 與重複共現的雙品項搭配。
+// 平均品項數、各餐別分佈、常吃組合餐點 TOP N 與常用單品 TOP N。
 export function comboMealStats(meals, types = ['breakfast', 'lunch', 'dinner', 'snack'], limit = 5) {
     const validMeals = (meals || []).filter(Boolean);
     const combos = validMeals.filter(m => Array.isArray(m.items) && m.items.length > 0);
@@ -145,15 +145,13 @@ export function comboMealStats(meals, types = ['breakfast', 'lunch', 'dinner', '
             avgItemCount: 0,
             byType,
             topCombos: [],
-            topComboItems: [],
-            topPairs: []
+            topComboItems: []
         };
     }
 
     let sumCal = 0, sumCarbs = 0, sumProtein = 0, sumFat = 0, sumItems = 0;
     const comboMap = new Map();
     const itemMap = new Map();
-    const pairMap = new Map();
 
     combos.forEach(m => {
         const cal = Number(m.calories) || 0;
@@ -171,11 +169,9 @@ export function comboMealStats(meals, types = ['breakfast', 'lunch', 'dinner', '
             : (hasLunch ? 'lunch' : null);
         if (typeKey !== null) byType[typeKey]++;
 
-        const itemNames = [];
         m.items.forEach(it => {
             const name = normalizeItemName(it && it.name);
             if (!name) return;
-            itemNames.push(name);
             itemMap.set(name, (itemMap.get(name) || 0) + 1);
         });
 
@@ -196,14 +192,6 @@ export function comboMealStats(meals, types = ['breakfast', 'lunch', 'dinner', '
                 acc.customNames.set(sig.customName, (acc.customNames.get(sig.customName) || 0) + 1);
             }
             comboMap.set(sig.key, acc);
-        }
-
-        const sortedUnique = [...new Set(itemNames)].sort((a, b) => a.localeCompare(b));
-        for (let i = 0; i < sortedUnique.length; i++) {
-            for (let j = i + 1; j < sortedUnique.length; j++) {
-                const pairKey = `${sortedUnique[i]} + ${sortedUnique[j]}`;
-                pairMap.set(pairKey, (pairMap.get(pairKey) || 0) + 1);
-            }
         }
     });
 
@@ -226,12 +214,6 @@ export function comboMealStats(meals, types = ['breakfast', 'lunch', 'dinner', '
         .slice(0, limit)
         .map(([name, count]) => ({ name, count }));
 
-    const topPairs = [...pairMap.entries()]
-        .filter(([, count]) => count >= 2)
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, limit)
-        .map(([name, count]) => ({ name, count }));
-
     return {
         count: n,
         totalMeals: validMeals.length,
@@ -243,8 +225,7 @@ export function comboMealStats(meals, types = ['breakfast', 'lunch', 'dinner', '
         avgItemCount: Math.round((sumItems / n) * 10) / 10,
         byType,
         topCombos,
-        topComboItems,
-        topPairs
+        topComboItems
     };
 }
 

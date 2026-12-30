@@ -6,11 +6,11 @@
         // fetch() 仍會吃瀏覽器 HTTP 快取,URL 不變就抓不到新檔,會出現
         // 「新 app.js 配舊模組」的 does not provide an export named ... 錯誤。
         // 版號要跟 index.html 的 app.js?v= 一起改(見 CLAUDE.md 的 commit 檢查清單)。
-        import { pickPriorityNutrient } from './recommend.js?v=0.8.5';
-        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.5';
-        import { topMealRanking, topMealsByType, comboMealStats, topCombosByType, monthsInRange } from './stats.js?v=0.8.5';
-        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.5';
-        import { parseMealImport, stripImportSearch } from './mealImport.js?v=0.8.5';
+        import { pickPriorityNutrient } from './recommend.js?v=0.8.6';
+        import { mealTime, mealTypeForTime, snapTime, buildTimeline, DEFAULT_MEAL_TIME } from './timeline.js?v=0.8.6';
+        import { topMealRanking, topMealsByType, comboMealStats, topCombosByType, monthsInRange } from './stats.js?v=0.8.6';
+        import { isShiftablePlan, fatToCarbShift, getFatShiftBounds, clampFatShift, applyCarbFatShift } from './macroShift.js?v=0.8.6';
+        import { parseMealImport, stripImportSearch } from './mealImport.js?v=0.8.6';
 
         const { createApp, ref, reactive, computed, onMounted, watch } = Vue;
 
@@ -58,7 +58,7 @@
 
         createApp({
             setup() {
-                console.log('App initialization starting... v0.8.5');
+                console.log('App initialization starting... v0.8.6');
                 // 統一日期格式化工具 (確保 YYYY-MM-DD)
                 const formatDate = (d) => {
                     const y = d.getFullYear();
@@ -472,7 +472,7 @@
                 const importParamInput = ref('');
                 const importParamError = ref('');
                 const skipHistorySave = ref(false);
-                const appVersion = ref('0.8.5');
+                const appVersion = ref('0.8.6');
                 const editingMeal = reactive({ type: 'lunch', time: '12:00', name: '', amount: 1, unit: '份', calories: 0, carbs: 0, protein: 0, fat: 0, items: [] });
                 const tempMealBackup = ref(null);
                 // 「是否為組合餐」在 markup 裡原本被展開重複了 8 次,

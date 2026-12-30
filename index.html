@@ -19,8 +19,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
 
     <!-- CSS 也要帶版號：tailwind.css 是 purge 產物，沒有 cache buster 時新 class 會被舊快取吃掉 -->
-    <link rel="stylesheet" href="tailwind.css?v=0.8.5">
-    <link rel="stylesheet" href="styles.css?v=0.8.5">
+    <link rel="stylesheet" href="tailwind.css?v=0.8.6">
+    <link rel="stylesheet" href="styles.css?v=0.8.6">
     <script src="https://unpkg.com/vue@3.5.35/dist/vue.global.prod.js"></script>
 
     <link rel="manifest" href='manifest.json'>
@@ -989,30 +989,17 @@
                                     <p v-else class="py-6 text-center text-xs font-bold text-muted opacity-60">尚無命名組合餐點</p>
                                 </div>
 
-                                <div class="space-y-4">
-                                    <div class="space-y-3">
-                                        <h3 class="text-xs font-black text-muted tracking-wide">組合餐常用單品 TOP 5</h3>
-                                        <div v-if="exportStats.comboStats.topComboItems.length > 0" class="space-y-2">
-                                            <div v-for="(it, i) in exportStats.comboStats.topComboItems" :key="it.name"
-                                                class="flex items-center gap-2.5 bg-page border border-line px-3.5 py-2.5 rounded-control">
-                                                <span class="w-5 h-5 shrink-0 rounded-md bg-brand-soft text-brand text-[11px] font-black flex items-center justify-center tabular-nums">{{ i + 1 }}</span>
-                                                <span class="flex-1 text-xs font-bold text-ink truncate">{{ it.name }}</span>
-                                                <span class="text-xs font-black text-brand tabular-nums shrink-0">{{ it.count }} <span class="text-[10px] font-bold text-muted">次</span></span>
-                                            </div>
-                                        </div>
-                                        <p v-else class="py-6 text-center text-xs font-bold text-muted opacity-60">尚無品項紀錄</p>
-                                    </div>
-
-                                    <div v-if="exportStats.comboStats.topPairs.length > 0" class="pt-3 border-t border-line space-y-2.5">
-                                        <h3 class="text-xs font-black text-muted tracking-wide">常見雙品項搭配</h3>
-                                        <div class="flex flex-wrap gap-2">
-                                            <span v-for="p in exportStats.comboStats.topPairs" :key="p.name"
-                                                class="inline-flex items-center gap-1.5 bg-page border border-line px-3 py-1.5 rounded-chip text-[11px] font-bold text-ink">
-                                                <span>{{ p.name }}</span>
-                                                <span class="font-black text-brand tabular-nums">×{{ p.count }}</span>
-                                            </span>
+                                <div class="space-y-3">
+                                    <h3 class="text-xs font-black text-muted tracking-wide">組合餐常用單品 TOP 5</h3>
+                                    <div v-if="exportStats.comboStats.topComboItems.length > 0" class="space-y-2">
+                                        <div v-for="(it, i) in exportStats.comboStats.topComboItems" :key="it.name"
+                                            class="flex items-center gap-2.5 bg-page border border-line px-3.5 py-2.5 rounded-control">
+                                            <span class="w-5 h-5 shrink-0 rounded-md bg-brand-soft text-brand text-[11px] font-black flex items-center justify-center tabular-nums">{{ i + 1 }}</span>
+                                            <span class="flex-1 text-xs font-bold text-ink truncate">{{ it.name }}</span>
+                                            <span class="text-xs font-black text-brand tabular-nums shrink-0">{{ it.count }} <span class="text-[10px] font-bold text-muted">次</span></span>
                                         </div>
                                     </div>
+                                    <p v-else class="py-6 text-center text-xs font-bold text-muted opacity-60">尚無品項紀錄</p>
                                 </div>
                             </div>
 
@@ -2424,7 +2411,7 @@
 
     </div>
     <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-    <script type="module" src="app.js?v=0.8.5"></script>
+    <script type="module" src="app.js?v=0.8.6"></script>
 </body>
 
 </html>

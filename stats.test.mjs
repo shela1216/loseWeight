@@ -156,9 +156,6 @@ assert.deepStrictEqual(comboMealStats([
         { name: '燕麥', count: 1 },   // 同為 1 次時按名稱排序,'燕麥' < '花椰菜' < '鮮奶'
         { name: '花椰菜', count: 1 },
     ],
-    topPairs: [
-        { name: '地瓜 + 雞胸肉', count: 3 },
-    ],
 });
 
 // 自動命名的組合餐順序與克數不同 → 合併並以正規化名稱顯示（不殘留某次克數）
@@ -188,7 +185,6 @@ assert.deepStrictEqual(comboMealStats([{ type: 'lunch', name: '白飯', calories
     byType: { breakfast: 0, lunch: 0, dinner: 0, snack: 0 },
     topCombos: [],
     topComboItems: [],
-    topPairs: [],
 });
 
 assert.deepStrictEqual(comboMealStats(undefined), {
@@ -203,7 +199,6 @@ assert.deepStrictEqual(comboMealStats(undefined), {
     byType: { breakfast: 0, lunch: 0, dinner: 0, snack: 0 },
     topCombos: [],
     topComboItems: [],
-    topPairs: [],
 });
 
 // --- topCombosByType ---
